@@ -25,9 +25,13 @@ interface DialogProps {
  * backdrop click, and keeping the parent's `open` state in sync when the
  * platform closes the dialog (Escape) so it can be reopened.
  *
- * Controlled: the parent owns `open` and reacts to `onClose`. Rendering the
- * children only while open means each feature dialog's form state is created
- * fresh on open and discarded on close — no stale values linger between opens.
+ * Controlled: the parent owns `open` and reacts to `onClose`. Children are
+ * always rendered (the dialog element is just hidden when closed); a feature
+ * dialog that wants its body created fresh on each open — so no form state
+ * lingers between opens — gates its own children on `open` (see
+ * `NewBatchDialog` / `EditBatchDialog`, which mount their form only while open).
+ * A dialog whose body stays mounted (e.g. `DeleteBatchDialog`) resets its own
+ * transient state on close instead.
  */
 export default function Dialog({ open, onClose, title, children }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -36,6 +40,13 @@ export default function Dialog({ open, onClose, title, children }: DialogProps) 
   // Drive the native element from the `open` prop. `showModal()`/`close()` are
   // idempotent-guarded against the element's current state so re-renders don't
   // re-open or double-close.
+  //
+  // Initial focus: the batch form dialogs mark their name input `autoFocus`.
+  // `showModal()` runs the dialog's focusing steps, which honor a descendant's
+  // `autofocus` attribute — and that attribute is already in the DOM here,
+  // because a feature dialog's children are committed before this (post-commit)
+  // effect calls `showModal()`. So focus lands on the name field, not the dialog
+  // container, in a spec-defined way rather than by luck.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;

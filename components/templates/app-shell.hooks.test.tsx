@@ -6,33 +6,13 @@ import {
   useDrawerDragToClose,
   useDrawerDismissAndLock,
 } from "./app-shell.hooks";
+import { setViewport } from "@/test/matchmedia";
 
 // These hooks are also exercised end-to-end through AppShell (see
 // app-shell.test.tsx). Here they're driven in isolation via minimal harnesses,
 // so the hook-level branches — the drag threshold math, the clamp and gates,
 // the scroll-lock/focus-trap mechanics — are pinned to the hooks themselves
 // rather than only to the shell that composes them.
-
-/**
- * The drag-to-close gate asks `matchMedia("(min-width: 1024px)")` whether the
- * drawer is a static desktop column (drag disabled) or a slide-over (enabled).
- * jsdom doesn't implement matchMedia, so install a controllable stub.
- */
-function setViewport({ desktop }: { desktop: boolean }) {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn((query: string) => ({
-      matches: query.includes("min-width: 1024px") ? desktop : !desktop,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      onchange: null,
-      dispatchEvent: vi.fn(),
-    })),
-  );
-}
 
 // --- useDrawerDragToClose ---------------------------------------------------
 

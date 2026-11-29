@@ -34,6 +34,12 @@ interface DeleteBatchDialogProps {
  * dialog open; on success it closes and the list revalidates. Deleting a batch
  * that's already gone is treated as success by the action, so a stale row still
  * disappears.
+ *
+ * The confirmation body (which owns the transient error/pending state) is
+ * mounted only while there's a target batch and keyed on its id — so, like the
+ * edit/new dialogs, its state is created fresh on each open and discarded on
+ * close. A failed-delete banner therefore can't linger into a reopen for another
+ * row, with no manual reset needed.
  */
 export default function DeleteBatchDialog({
   batch,
@@ -41,11 +47,33 @@ export default function DeleteBatchDialog({
   onClose,
   onDone,
 }: DeleteBatchDialogProps) {
+  return (
+    <Dialog open={open} onClose={onClose} title="Delete batch">
+      {batch ? (
+        <DeleteBatchBody
+          key={batch.id}
+          batch={batch}
+          onCancel={onClose}
+          onDone={onDone}
+        />
+      ) : null}
+    </Dialog>
+  );
+}
+
+function DeleteBatchBody({
+  batch,
+  onCancel,
+  onDone,
+}: {
+  batch: EditableBatch;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   const onConfirm = useCallback(() => {
-    if (!batch) return;
     startTransition(async () => {
       const result = await deleteBatchAction(batch.id);
       if (result.ok) {
@@ -54,37 +82,29 @@ export default function DeleteBatchDialog({
         setError(result.error);
       }
     });
-  }, [batch, onDone]);
-
-  // Clear any prior error when the dialog is (re)opened for a batch.
-  const handleClose = useCallback(() => {
-    setError(null);
-    onClose();
-  }, [onClose]);
+  }, [batch.id, onDone]);
 
   return (
-    <Dialog open={open} onClose={handleClose} title="Delete batch">
+    <>
       <div className="flex flex-col gap-5 px-6 py-5">
         {error ? <ErrorBanner>{error}</ErrorBanner> : null}
 
         <p className="text-sm text-foreground/70">
           Delete{" "}
-          <span className="font-medium text-foreground">
-            {batch?.name ?? "this batch"}
-          </span>
+          <span className="font-medium text-foreground">{batch.name}</span>
           ? This permanently removes the batch and its uploaded files. This
           can&apos;t be undone.
         </p>
       </div>
 
       <DialogFooter>
-        <SecondaryButton onClick={handleClose} disabled={isPending}>
+        <SecondaryButton onClick={onCancel} disabled={isPending}>
           Cancel
         </SecondaryButton>
         <DangerButton onClick={onConfirm} disabled={isPending}>
           {isPending ? "Deleting…" : "Delete batch"}
         </DangerButton>
       </DialogFooter>
-    </Dialog>
+    </>
   );
 }

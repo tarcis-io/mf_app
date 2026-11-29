@@ -154,6 +154,22 @@ describe("createBatchAction", () => {
     expect(failure.error).toMatch(/five files/i);
     expect(createBatch).not.toHaveBeenCalled();
   });
+
+  it("rejects a present-but-empty (zero-byte) file", async () => {
+    // A part that's a File but has no content is as useless as a missing one, so
+    // the action's `value.size === 0` guard must reject it (defense-in-depth
+    // behind the dialog, which validates before submitting).
+    const form = makeFormData({ omit: "gnps_merged_results" });
+    form.append(
+      "gnps_merged_results",
+      new File([], "gnps_merged_results.tsv", { type: "text/tab-separated-values" }),
+    );
+
+    const failure = expectFailure(await createBatchAction(form));
+
+    expect(failure.error).toMatch(/five files/i);
+    expect(createBatch).not.toHaveBeenCalled();
+  });
 });
 
 /** A FormData carrying just a (trimmed-or-not) name, for the rename action. */

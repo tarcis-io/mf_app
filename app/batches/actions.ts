@@ -45,6 +45,18 @@ function revalidateBatchViews(): void {
 }
 
 /**
+ * Read the trimmed batch name from a submitted form. `FormData.get` returns
+ * `string | File | null`, so a non-string entry (e.g. a part that arrived as a
+ * `File`) is treated as absent rather than coerced — `String(aFile)` would yield
+ * `"[object File]"`, a non-empty value that would slip past the required-name
+ * check. Shared by the create and rename actions.
+ */
+function readName(formData: FormData): string {
+  const value = formData.get("name");
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
  * Server Action behind the "New batch" dialog (see `components/new-batch-dialog`).
  * Colocated with the Batches page rather than in `app/actions.ts` (which is the
  * auth actions) so batch concerns stay together and discoverable.
@@ -63,7 +75,7 @@ export async function createBatchAction(
     return { ok: false, duplicate: false, error: "Your session has expired. Please sign in again." };
   }
 
-  const name = (formData.get("name") ?? "").toString().trim();
+  const name = readName(formData);
   if (name === "") {
     return { ok: false, duplicate: false, error: "Please enter a batch name." };
   }
@@ -127,7 +139,7 @@ export async function renameBatchAction(
     };
   }
 
-  const name = (formData.get("name") ?? "").toString().trim();
+  const name = readName(formData);
   if (name === "") {
     return { ok: false, duplicate: false, error: "Please enter a batch name." };
   }

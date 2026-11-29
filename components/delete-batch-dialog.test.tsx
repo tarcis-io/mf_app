@@ -127,6 +127,43 @@ describe("DeleteBatchDialog", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("clears a prior error banner when reopened for another batch", async () => {
+    deleteBatchAction.mockResolvedValue({
+      ok: false,
+      error: "Couldn't delete the batch. Please try again.",
+    });
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <DeleteBatchDialog batch={BATCH} open onClose={onClose} onDone={vi.fn()} />,
+    );
+
+    // Fail a delete so the banner is showing.
+    fireEvent.click(screen.getByRole("button", { name: /delete batch/i }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+    // Close (parent drops `open`), then reopen for a different batch. The banner
+    // must not survive into the new session — reset happens on close regardless
+    // of which close path fired.
+    rerender(
+      <DeleteBatchDialog
+        batch={BATCH}
+        open={false}
+        onClose={onClose}
+        onDone={vi.fn()}
+      />,
+    );
+    rerender(
+      <DeleteBatchDialog
+        batch={{ id: "batch-2", name: "Summer run" }}
+        open
+        onClose={onClose}
+        onDone={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("renders no confirm content when closed", () => {
     render(
       <DeleteBatchDialog

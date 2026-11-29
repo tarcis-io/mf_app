@@ -52,6 +52,8 @@ vi.mock("next/image", () => ({
 // its own module + the auth flow.)
 vi.mock("@/app/actions", () => ({ signOutAction: vi.fn() }));
 
+import { setViewport } from "@/test/matchmedia";
+
 import AppShell from "./app-shell";
 
 function renderShell(title = "Home", children: React.ReactNode = <p>Body</p>) {
@@ -59,26 +61,6 @@ function renderShell(title = "Home", children: React.ReactNode = <p>Body</p>) {
     <AppShell title={title} userLabel={<span>Ada Lovelace</span>}>
       {children}
     </AppShell>,
-  );
-}
-
-// The drag-to-close gate asks `matchMedia("(min-width: 1024px)")` whether the
-// drawer is a desktop static column (drag disabled) or a slide-over (enabled).
-// jsdom doesn't implement matchMedia, so install a controllable stub. `desktop`
-// flips what the `min-width: 1024px` query reports.
-function setViewport({ desktop }: { desktop: boolean }) {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn((query: string) => ({
-      matches: query.includes("min-width: 1024px") ? desktop : !desktop,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      onchange: null,
-      dispatchEvent: vi.fn(),
-    })),
   );
 }
 

@@ -193,6 +193,26 @@ describe("NewBatchDialog", () => {
       expect(screen.queryByText(/expected a/i)).toBeNull();
       expect(screen.getByRole("button", { name: /create batch/i })).toBeEnabled();
     });
+
+    it("clears the warning and re-enables submit when a bad file is corrected", () => {
+      render(<NewBatchDialog />);
+      openDialog();
+      fillValidForm();
+
+      const input = document.querySelector(
+        'input[name="gnps_merged_results"]',
+      ) as HTMLInputElement;
+      // Wrong type first: warning shown, submit blocked.
+      fireEvent.change(input, { target: { files: [file("results.csv")] } });
+      expect(screen.getByText(/expected a \.tsv file/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /create batch/i })).toBeDisabled();
+
+      // Correct it to a .tsv: the warning clears and the form is submittable
+      // again (the recovery path, not just the initial reject).
+      fireEvent.change(input, { target: { files: [file("results.tsv")] } });
+      expect(screen.queryByText(/expected a \.tsv file/i)).toBeNull();
+      expect(screen.getByRole("button", { name: /create batch/i })).toBeEnabled();
+    });
   });
 
   describe("submission", () => {

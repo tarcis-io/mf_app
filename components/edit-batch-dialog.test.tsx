@@ -44,6 +44,14 @@ describe("EditBatchDialog", () => {
     expect(within(dialog).getByLabelText("Name")).toHaveValue("Spring run");
   });
 
+  it("focuses the Name field on open so the user can edit immediately", () => {
+    render(
+      <EditBatchDialog batch={BATCH} open onClose={vi.fn()} onDone={vi.fn()} />,
+    );
+
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
   it("disables 'Edit batch' until the name changes to a new non-empty value", () => {
     render(<EditBatchDialog batch={BATCH} open onClose={vi.fn()} onDone={vi.fn()} />);
 
