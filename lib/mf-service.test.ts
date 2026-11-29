@@ -1007,4 +1007,68 @@ describe("service-to-service auth (Google ID token via metadata server)", () => 
       );
     }
   });
+
+  it("requests the metadata token with format=full (full SA claims)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const { listBatches } = await freshModule();
+
+    const fetchMock = stubFetch(makeJwt());
+
+    await listBatches("user-123");
+
+    // `format=full` makes the metadata server include the service-account email
+    // / project claims in the token; dropping it would silently change the token
+    // shape, so pin it alongside the audience.
+    const url = metadataCalls(fetchMock)[0]![0] as string;
+    expect(url).toContain("format=full");
+  });
+
+  it("fails loudly when the metadata server returns an empty token body", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const { listBatches } = await freshModule();
+
+    // A 200 with a blank body (whitespace only) is a distinct failure from a
+    // non-2xx: the token is unusable, so the call must fail rather than send an
+    // empty Bearer. mf_service must never be reached.
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: unknown) => {
+        if (isMetadataCall(input)) return new Response("   ", { status: 200 });
+        return new Response("[]", { status: 200 });
+      });
+
+    const err = await listBatches("user-123").catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(/Google ID token/i);
+    // The underlying "empty token" error is preserved as the cause.
+    expect((err as Error).cause).toBeInstanceOf(Error);
+    expect(((err as Error).cause as Error).message).toMatch(/empty token/i);
+    expect(
+      fetchMock.mock.calls.filter(([input]) => !isMetadataCall(input)),
+    ).toHaveLength(0);
+  });
+
+  it("caches a token whose exp can't be parsed, using the fallback TTL", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const { listBatches } = await freshModule();
+
+    // An opaque, non-JWT token (not three dot-separated parts): the module can't
+    // read an `exp`, so `refreshDeadlineFromToken` returns null and it falls back
+    // to caching for TOKEN_FALLBACK_TTL_MS (~10 min) rather than re-fetching
+    // every call. Two back-to-back calls should therefore share one metadata
+    // fetch, and the opaque value is still sent verbatim as the Bearer token.
+    const opaqueToken = "opaque-not-a-jwt-token";
+    const fetchMock = stubFetch(opaqueToken);
+
+    await listBatches("user-123");
+    await listBatches("user-123");
+
+    expect(metadataCalls(fetchMock)).toHaveLength(1);
+    const serviceCall = fetchMock.mock.calls.find(
+      ([input]) => !isMetadataCall(input),
+    )!;
+    expect(new Headers(serviceCall[1]?.headers).get("Authorization")).toBe(
+      `Bearer ${opaqueToken}`,
+    );
+  });
 });

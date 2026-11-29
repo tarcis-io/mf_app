@@ -17,21 +17,20 @@ import {
 /**
  * The result every batch Server Action (create / rename / delete) returns
  * instead of throwing, so the calling dialog can keep itself open and show a
- * banner on failure, then close + refresh on success. The `duplicate` flag lets
- * a dialog treat a taken name as a field-level problem (it marks the name input
- * `aria-invalid` and focuses it) rather than just a generic banner; the delete
- * action never sets it:
+ * banner on failure, then close + refresh on success. A discriminated union on
+ * `ok`, so a caller that has checked `ok` gets the right fields with no optional
+ * chaining: the success branch carries nothing, and the failure branch
+ * *guarantees* an `error` message for the banner. The optional `duplicate` flag
+ * lets a dialog treat a taken name (409) as a field-level problem — marking the
+ * name input `aria-invalid` and focusing it — rather than a generic banner; the
+ * delete action never sets it.
  *   - `{ ok: true }`                      — succeeded; the list has been revalidated.
  *   - `{ ok: false, duplicate: true }`    — the name is already taken (409).
- *   - `{ ok: false, duplicate: false }`   — anything else (missing file, network, …).
+ *   - `{ ok: false, error, duplicate?: false }` — anything else (missing file, network, …).
  */
-export interface BatchActionResult {
-  ok: boolean;
-  /** When `ok` is false, whether the failure was a duplicate name (vs. a generic error). */
-  duplicate?: boolean;
-  /** A human-readable message for the error banner (absent on success). */
-  error?: string;
-}
+export type BatchActionResult =
+  | { ok: true }
+  | { ok: false; duplicate?: boolean; error: string };
 
 /**
  * Revalidate every page whose render depends on the user's batch list, after a
@@ -101,8 +100,6 @@ export async function createBatchAction(
     };
   }
 
-  // The new batch (status `creating`) should appear at the top of the list, so
-  // revalidate the batch views (see `revalidateBatchViews`).
   revalidateBatchViews();
   return { ok: true };
 }

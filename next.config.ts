@@ -33,7 +33,6 @@ const securityHeaders = [
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
   },
-  // Disable MIME sniffing.
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Legacy clickjacking protection; the CSP `frame-ancestors 'none'` above is
   // the modern equivalent for browsers that honor it.
@@ -51,7 +50,6 @@ const securityHeaders = [
       "camera=(), microphone=(), geolocation=(), payment=(), usb=(), " +
       "accelerometer=(), gyroscope=(), magnetometer=()",
   },
-  // Isolate the browsing context from cross-origin windows.
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "X-DNS-Prefetch-Control", value: "off" },
 ];

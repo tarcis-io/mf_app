@@ -93,9 +93,7 @@ function EditBatchForm({
         if (result.ok) {
           onDone();
         } else {
-          setError(
-            result.error ?? "Couldn't rename the batch. Please try again.",
-          );
+          setError(result.error);
           // A duplicate name is a field-level problem: flag the name field and
           // focus it so the user can correct just that.
           if (result.duplicate) {

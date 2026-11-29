@@ -58,7 +58,6 @@ export const BATCH_STATUSES = [
   "error",
 ] as const;
 
-/** One batch lifecycle state (e.g. `"processing"`). */
 export type BatchStatus = (typeof BATCH_STATUSES)[number];
 
 /**
@@ -326,8 +325,6 @@ async function authHeaders(audience: string): Promise<Record<string, string>> {
  */
 export async function listBatches(userId: string): Promise<Batch[]> {
   const base = baseUrl();
-  // Resolve the auth headers first, so the fetch options (including the abort
-  // signal) are then built and passed synchronously in one tick.
   const auth = await authHeaders(base);
   const response = await fetch(`${base}/batches`, {
     headers: {

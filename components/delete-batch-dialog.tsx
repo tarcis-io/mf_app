@@ -51,7 +51,7 @@ export default function DeleteBatchDialog({
       if (result.ok) {
         onDone();
       } else {
-        setError(result.error ?? "Couldn't delete the batch. Please try again.");
+        setError(result.error);
       }
     });
   }, [batch, onDone]);

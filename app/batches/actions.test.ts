@@ -33,7 +33,24 @@ import {
   createBatchAction,
   deleteBatchAction,
   renameBatchAction,
+  type BatchActionResult,
 } from "./actions";
+
+/**
+ * Assert a result is a failure and return it narrowed to the failure branch, so
+ * the `error`/`duplicate` fields can be asserted with the union's types intact
+ * (a plain `expect(result.ok).toBe(false)` is a runtime check and doesn't narrow
+ * the type). Fails the test with a clear message if the action unexpectedly
+ * succeeded.
+ */
+function expectFailure(
+  result: BatchActionResult,
+): Extract<BatchActionResult, { ok: false }> {
+  if (result.ok) {
+    throw new Error("expected a failure result, got a success");
+  }
+  return result;
+}
 
 /** A FormData with a name and all five required files present and non-empty. */
 function makeFormData(overrides: { name?: string | null; omit?: string } = {}) {
@@ -95,11 +112,10 @@ describe("createBatchAction", () => {
   it("returns a duplicate result (no throw) when the name is taken", async () => {
     createBatch.mockRejectedValue(new DuplicateBatchNameError("Spring run"));
 
-    const result = await createBatchAction(makeFormData());
+    const failure = expectFailure(await createBatchAction(makeFormData()));
 
-    expect(result.ok).toBe(false);
-    expect(result.duplicate).toBe(true);
-    expect(result.error).toMatch(/already exists/i);
+    expect(failure.duplicate).toBe(true);
+    expect(failure.error).toMatch(/already exists/i);
     // A failed create must not revalidate.
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -107,11 +123,10 @@ describe("createBatchAction", () => {
   it("returns a generic (non-duplicate) result on any other failure", async () => {
     createBatch.mockRejectedValue(new Error("mf_service POST /batches failed: 422"));
 
-    const result = await createBatchAction(makeFormData());
+    const failure = expectFailure(await createBatchAction(makeFormData()));
 
-    expect(result.ok).toBe(false);
-    expect(result.duplicate).toBe(false);
-    expect(result.error).toBeTruthy();
+    expect(failure.duplicate).toBe(false);
+    expect(failure.error).toBeTruthy();
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
@@ -132,12 +147,11 @@ describe("createBatchAction", () => {
   });
 
   it("rejects when a required file is missing", async () => {
-    const result = await createBatchAction(
-      makeFormData({ omit: "gnps_merged_results" }),
+    const failure = expectFailure(
+      await createBatchAction(makeFormData({ omit: "gnps_merged_results" })),
     );
 
-    expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/five files/i);
+    expect(failure.error).toMatch(/five files/i);
     expect(createBatch).not.toHaveBeenCalled();
   });
 });
@@ -173,21 +187,24 @@ describe("renameBatchAction", () => {
   it("returns a duplicate result when the new name is taken", async () => {
     renameBatch.mockRejectedValue(new DuplicateBatchNameError("Renamed"));
 
-    const result = await renameBatchAction("batch-1", nameForm("Renamed"));
+    const failure = expectFailure(
+      await renameBatchAction("batch-1", nameForm("Renamed")),
+    );
 
-    expect(result).toMatchObject({ ok: false, duplicate: true });
-    expect(result.error).toMatch(/already exists/i);
+    expect(failure.duplicate).toBe(true);
+    expect(failure.error).toMatch(/already exists/i);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("returns a not-found result (refresh hint) when the batch is gone", async () => {
     renameBatch.mockRejectedValue(new BatchNotFoundError("batch-1"));
 
-    const result = await renameBatchAction("batch-1", nameForm("Renamed"));
+    const failure = expectFailure(
+      await renameBatchAction("batch-1", nameForm("Renamed")),
+    );
 
-    expect(result.ok).toBe(false);
-    expect(result.duplicate).toBe(false);
-    expect(result.error).toMatch(/no longer exists/i);
+    expect(failure.duplicate).toBe(false);
+    expect(failure.error).toMatch(/no longer exists/i);
   });
 
   it("returns a generic result on any other failure", async () => {
@@ -239,10 +256,9 @@ describe("deleteBatchAction", () => {
   it("returns an error result on a non-404 failure (no revalidate)", async () => {
     deleteBatch.mockRejectedValue(new Error("boom"));
 
-    const result = await deleteBatchAction("batch-1");
+    const failure = expectFailure(await deleteBatchAction("batch-1"));
 
-    expect(result.ok).toBe(false);
-    expect(result.error).toBeTruthy();
+    expect(failure.error).toBeTruthy();
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 

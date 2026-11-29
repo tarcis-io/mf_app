@@ -33,7 +33,6 @@ export const CONFIG_PREFIX = "massflowai-";
  */
 export type ThemeChoice = "system" | "light" | "dark";
 
-/** The concrete palettes a choice can resolve to (what `data-theme` can hold). */
 export type ResolvedTheme = "light" | "dark";
 
 /** The explicit (non-system) choices — those that get persisted. */

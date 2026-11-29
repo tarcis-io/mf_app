@@ -134,9 +134,7 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
         if (result.ok) {
           onDone();
         } else {
-          setError(
-            result.error ?? "Couldn't create the batch. Please try again.",
-          );
+          setError(result.error);
           // A duplicate name is a field-level problem: mark the name invalid
           // and move focus to it so the user can fix the one thing that's wrong.
           if (result.duplicate) {
@@ -200,7 +198,6 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** The required batch-name text field. */
 function NameField({
   ref,
   value,
@@ -242,7 +239,6 @@ function NameField({
   );
 }
 
-/** A titled card grouping a set of related file inputs (MZmine / GNPS). */
 function FileCard({
   title,
   children,
