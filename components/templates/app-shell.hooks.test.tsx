@@ -172,6 +172,45 @@ describe("useDrawerDragToClose", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("treats tiny sub-threshold jitter as a tap: no capture, no offset", () => {
+    // A tap on a touch device often wiggles a few px. Below the drag-start
+    // threshold the hook must NOT take pointer capture (which would retarget the
+    // click away from the nav link) and must not begin a drag. Regression guard
+    // for mobile nav links not navigating.
+    const captureSpy = vi.spyOn(HTMLElement.prototype, "setPointerCapture");
+    try {
+      const { nav, onClose } = renderDrag(256);
+
+      fireEvent.pointerDown(nav, { isPrimary: true, button: 0, pointerId: 1, clientX: 200 });
+      // 3px of jitter — under the 6px threshold.
+      fireEvent.pointerMove(nav, { pointerId: 1, clientX: 197 });
+
+      expect(captureSpy).not.toHaveBeenCalled();
+      expect(nav.getAttribute("data-offset")).toBe("none");
+
+      fireEvent.pointerUp(nav, { pointerId: 1, clientX: 197 });
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      captureSpy.mockRestore();
+    }
+  });
+
+  it("takes pointer capture only once the drag threshold is crossed", () => {
+    const captureSpy = vi.spyOn(HTMLElement.prototype, "setPointerCapture");
+    try {
+      const { nav } = renderDrag(256);
+
+      fireEvent.pointerDown(nav, { isPrimary: true, button: 0, pointerId: 1, clientX: 200 });
+      expect(captureSpy).not.toHaveBeenCalled(); // not on press
+
+      // Move well past the threshold → now it captures (so move/up keep coming).
+      fireEvent.pointerMove(nav, { pointerId: 1, clientX: 150 });
+      expect(captureSpy).toHaveBeenCalledWith(1);
+    } finally {
+      captureSpy.mockRestore();
+    }
+  });
+
   it("works without pointer capture support (optional-chained call)", () => {
     // Some DOMs lack setPointerCapture; the hook calls it optionally
     // (`setPointerCapture?.(...)`), so a drag must still function when it's

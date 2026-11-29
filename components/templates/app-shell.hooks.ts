@@ -14,6 +14,16 @@ import {
  */
 const DRAG_CLOSE_FRACTION = 1 / 3;
 
+/**
+ * How far (px) the pointer must move horizontally before a press is treated as a
+ * drag. Below this, the press is a tap: no pointer capture is taken and no
+ * offset is tracked, so the `click` reaches the link/button the user pressed.
+ * Capturing on the initial `pointerdown` (as an earlier version did) retargeted
+ * the follow-up `click` to the drawer itself, so taps on nav links never
+ * navigated on touch devices — this threshold is what prevents that.
+ */
+const DRAG_START_THRESHOLD_PX = 6;
+
 /** Pointer handlers the drawer element binds to wire up drag-to-close. */
 interface DrawerDragHandlers {
   onPointerDown: (event: ReactPointerEvent) => void;
@@ -53,7 +63,11 @@ export function useDrawerDragToClose(
   onClose: () => void,
 ): DrawerDrag {
   const [dragOffset, setDragOffset] = useState<number | null>(null);
-  const dragStartXRef = useRef<number | null>(null);
+  // Where the press started, or `null` when no press is being tracked.
+  const pressStartXRef = useRef<number | null>(null);
+  // Whether the press has crossed the threshold and become a real drag. Until
+  // then we take no pointer capture, so a tap's `click` still reaches the link.
+  const draggingRef = useRef(false);
 
   const onPointerDown = useCallback((event: ReactPointerEvent) => {
     // Primary button / primary pointer only, and only while the drawer is a
@@ -66,25 +80,42 @@ export function useDrawerDragToClose(
       window.matchMedia("(min-width: 1024px)").matches;
     if (isDesktop) return;
 
-    dragStartXRef.current = event.clientX;
-    setDragOffset(0);
-    // Keep receiving move/up even if the pointer leaves the drawer.
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    // Record the start only — do NOT capture the pointer or start the drag yet.
+    // Capturing here would retarget the follow-up `click` to the drawer, so a
+    // tap on a nav link wouldn't navigate. The drag (and capture) begins in
+    // `onPointerMove`, once the pointer actually moves past the threshold.
+    pressStartXRef.current = event.clientX;
+    draggingRef.current = false;
   }, []);
 
   const onPointerMove = useCallback((event: ReactPointerEvent) => {
-    if (dragStartXRef.current === null) return;
+    if (pressStartXRef.current === null) return;
+    const rawDelta = event.clientX - pressStartXRef.current;
+
+    // Still a tap until the pointer moves past the threshold. Once it does,
+    // promote to a drag: now take pointer capture (so move/up keep coming even
+    // if the finger leaves the drawer) and begin tracking the offset.
+    if (!draggingRef.current) {
+      if (Math.abs(rawDelta) < DRAG_START_THRESHOLD_PX) return;
+      draggingRef.current = true;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    }
+
     // Clamp to ≤ 0: the drawer can be pulled left (toward closed) but not
     // dragged right past its open position.
-    const delta = Math.min(0, event.clientX - dragStartXRef.current);
-    setDragOffset(delta);
+    setDragOffset(Math.min(0, rawDelta));
   }, []);
 
   const onPointerEnd = useCallback(() => {
-    if (dragStartXRef.current === null) return;
+    // A tap (press that never became a drag) leaves everything untouched so the
+    // click proceeds to the link.
+    const wasDragging = draggingRef.current;
     const delta = dragOffset ?? 0;
+    pressStartXRef.current = null;
+    draggingRef.current = false;
+    if (!wasDragging) return;
+
     const width = navRef.current?.offsetWidth ?? 0;
-    dragStartXRef.current = null;
     // Return control to the class-based transform (which animates the result).
     setDragOffset(null);
     if (width > 0 && delta <= -width * DRAG_CLOSE_FRACTION) {

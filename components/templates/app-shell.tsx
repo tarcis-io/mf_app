@@ -217,11 +217,15 @@ export default function AppShell({ title, userLabel, children }: AppShellProps) 
   return (
     <div className="flex h-dvh overflow-hidden bg-background">
       {/* Backdrop: only on mobile, only while open. Clicking it closes the
-          drawer. Hidden from assistive tech (the drawer itself is the dialog). */}
+          drawer. Hidden from assistive tech (the drawer itself is the dialog).
+          A fixed dark scrim (not `--foreground`-tinted): in dark mode the
+          foreground is near-white, so a foreground wash would *lighten* the page
+          behind the drawer instead of dimming it. Black at 50% dims correctly in
+          both themes. */}
       {mobileOpen ? (
         <div
           data-testid="drawer-backdrop"
-          className="fixed inset-0 z-40 bg-foreground/40 lg:hidden motion-reduce:transition-none"
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden motion-reduce:transition-none"
           aria-hidden="true"
           onClick={closeDrawer}
         />
