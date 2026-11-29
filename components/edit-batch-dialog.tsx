@@ -4,6 +4,12 @@ import { useCallback, useId, useRef, useState, useTransition } from "react";
 
 import { renameBatchAction } from "@/app/batches/actions";
 import Dialog from "@/components/dialog";
+import {
+  DialogFooter,
+  ErrorBanner,
+  PrimaryButton,
+  SecondaryButton,
+} from "@/components/dialog-parts";
 
 /** The batch being edited — only the id (to target the endpoint) and current name. */
 export interface EditableBatch {
@@ -105,15 +111,7 @@ function EditBatchForm({
   return (
     <form ref={formRef} onSubmit={onSubmit} className="flex min-h-0 flex-col">
       <div className="flex flex-col gap-5 overflow-y-auto px-6 py-5">
-        {error ? (
-          <p
-            id={errorId}
-            role="alert"
-            className="rounded-lg border border-danger/30 bg-danger/[.08] px-3 py-2 text-sm text-danger-text"
-          >
-            {error}
-          </p>
-        ) : null}
+        {error ? <ErrorBanner id={errorId}>{error}</ErrorBanner> : null}
 
         <div className="flex flex-col gap-1.5">
           <label
@@ -149,23 +147,14 @@ function EditBatchForm({
         </div>
       </div>
 
-      <div className="flex justify-end gap-3 border-t border-foreground/[.08] px-6 py-4">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={isPending}
-          className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-foreground/15 px-4 text-sm font-medium text-foreground/80 outline-none transition-colors hover:border-foreground/25 hover:bg-foreground/[.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-        >
+      <DialogFooter>
+        <SecondaryButton onClick={onCancel} disabled={isPending}>
           Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-background outline-none transition-colors hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-        >
+        </SecondaryButton>
+        <PrimaryButton type="submit" disabled={!canSubmit}>
           {isPending ? "Saving…" : "Edit batch"}
-        </button>
-      </div>
+        </PrimaryButton>
+      </DialogFooter>
     </form>
   );
 }

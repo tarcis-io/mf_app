@@ -4,6 +4,12 @@ import { useCallback, useState, useTransition } from "react";
 
 import { deleteBatchAction } from "@/app/batches/actions";
 import Dialog from "@/components/dialog";
+import {
+  DangerButton,
+  DialogFooter,
+  ErrorBanner,
+  SecondaryButton,
+} from "@/components/dialog-parts";
 import type { EditableBatch } from "@/components/edit-batch-dialog";
 
 interface DeleteBatchDialogProps {
@@ -59,14 +65,7 @@ export default function DeleteBatchDialog({
   return (
     <Dialog open={open} onClose={handleClose} title="Delete batch">
       <div className="flex flex-col gap-5 px-6 py-5">
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-danger/30 bg-danger/[.08] px-3 py-2 text-sm text-danger-text"
-          >
-            {error}
-          </p>
-        ) : null}
+        {error ? <ErrorBanner>{error}</ErrorBanner> : null}
 
         <p className="text-sm text-foreground/70">
           Delete{" "}
@@ -78,24 +77,14 @@ export default function DeleteBatchDialog({
         </p>
       </div>
 
-      <div className="flex justify-end gap-3 border-t border-foreground/[.08] px-6 py-4">
-        <button
-          type="button"
-          onClick={handleClose}
-          disabled={isPending}
-          className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-foreground/15 px-4 text-sm font-medium text-foreground/80 outline-none transition-colors hover:border-foreground/25 hover:bg-foreground/[.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-        >
+      <DialogFooter>
+        <SecondaryButton onClick={handleClose} disabled={isPending}>
           Cancel
-        </button>
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={isPending}
-          className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-danger-strong px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-danger-text focus-visible:ring-2 focus-visible:ring-danger-strong disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-        >
+        </SecondaryButton>
+        <DangerButton onClick={onConfirm} disabled={isPending}>
           {isPending ? "Deleting…" : "Delete batch"}
-        </button>
-      </div>
+        </DangerButton>
+      </DialogFooter>
     </Dialog>
   );
 }

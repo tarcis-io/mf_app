@@ -4,6 +4,12 @@ import { useCallback, useId, useRef, useState, useTransition } from "react";
 
 import { createBatchAction } from "@/app/batches/actions";
 import Dialog from "@/components/dialog";
+import {
+  DialogFooter,
+  ErrorBanner,
+  PrimaryButton,
+  SecondaryButton,
+} from "@/components/dialog-parts";
 import { BATCH_FILE_FIELDS, type BatchFileKey } from "@/lib/mf-service";
 
 /**
@@ -154,15 +160,7 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
       className="flex min-h-0 flex-col"
     >
       <div className="flex flex-col gap-5 overflow-y-auto px-6 py-5">
-        {error ? (
-          <p
-            id={errorId}
-            role="alert"
-            className="rounded-lg border border-danger/30 bg-danger/[.08] px-3 py-2 text-sm text-danger-text"
-          >
-            {error}
-          </p>
-        ) : null}
+        {error ? <ErrorBanner id={errorId}>{error}</ErrorBanner> : null}
 
         <NameField
           ref={nameRef}
@@ -190,23 +188,14 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
         ))}
       </div>
 
-      <div className="flex justify-end gap-3 border-t border-foreground/[.08] px-6 py-4">
-        <button
-          type="button"
-          onClick={onDone}
-          disabled={isPending}
-          className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-foreground/15 px-4 text-sm font-medium text-foreground/80 outline-none transition-colors hover:border-foreground/25 hover:bg-foreground/[.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-        >
+      <DialogFooter>
+        <SecondaryButton onClick={onDone} disabled={isPending}>
           Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-background outline-none transition-colors hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-        >
+        </SecondaryButton>
+        <PrimaryButton type="submit" disabled={!canSubmit}>
           {isPending ? "Creating…" : "Create batch"}
-        </button>
-      </div>
+        </PrimaryButton>
+      </DialogFooter>
     </form>
   );
 }
