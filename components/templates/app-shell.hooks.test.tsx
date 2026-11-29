@@ -2,7 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// useDrawerCloseThenNavigate calls useRouter().push; expose a spy to assert it.
+const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPush }) }));
+
 import {
+  useDrawerCloseThenNavigate,
   useDrawerDragToClose,
   useDrawerDismissAndLock,
 } from "./app-shell.hooks";
@@ -365,5 +370,135 @@ describe("useDrawerDismissAndLock", () => {
     document.dispatchEvent(event);
     // Not a boundary → the hook leaves the event alone for native handling.
     expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+// --- useDrawerCloseThenNavigate ---------------------------------------------
+
+/**
+ * Install a matchMedia stub that answers the two queries the hook asks
+ * independently: `desktop` sets the `min-width: 1024px` result, `reducedMotion`
+ * sets the `prefers-reduced-motion: reduce` result. (The shared `setViewport`
+ * can't express both at once, since it derives every non-width query from
+ * `!desktop`.)
+ */
+function stubMedia({
+  desktop,
+  reducedMotion,
+}: {
+  desktop: boolean;
+  reducedMotion: boolean;
+}) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: query.includes("prefers-reduced-motion")
+        ? reducedMotion
+        : query.includes("min-width: 1024px")
+          ? desktop
+          : false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      onchange: null,
+      dispatchEvent: vi.fn(),
+    })),
+  );
+}
+
+/**
+ * Harness: a drawer element plus a trigger that calls `navigateWithClose`. The
+ * drawer is the ref target whose `transitionend` the hook awaits.
+ */
+function NavHarness({ onClose }: { onClose: () => void }) {
+  const navRef = useRef<HTMLElement>(null);
+  const navigateWithClose = useDrawerCloseThenNavigate(navRef, onClose);
+  return (
+    <nav ref={navRef} data-testid="drawer">
+      <button type="button" onClick={() => navigateWithClose("/batches")}>
+        Go
+      </button>
+    </nav>
+  );
+}
+
+/**
+ * Fire a `transform` transitionend on the drawer (what the hook waits for).
+ * Dispatching on `el` sets `event.target` to `el`; we only need to supply the
+ * `propertyName`, which jsdom's base `Event` doesn't carry.
+ */
+function endTransform(el: HTMLElement) {
+  const event = new Event("transitionend", { bubbles: true });
+  Object.defineProperty(event, "propertyName", { value: "transform" });
+  el.dispatchEvent(event);
+}
+
+describe("useDrawerCloseThenNavigate", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("on mobile: closes first, then navigates when the slide-out finishes", () => {
+    stubMedia({ desktop: false, reducedMotion: false });
+    const onClose = vi.fn();
+    render(<NavHarness onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+
+    // Close starts immediately; navigation is deferred until the animation ends.
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(routerPush).not.toHaveBeenCalled();
+
+    endTransform(screen.getByTestId("drawer"));
+    expect(routerPush).toHaveBeenCalledExactlyOnceWith("/batches");
+  });
+
+  it("navigates immediately when the user prefers reduced motion", () => {
+    stubMedia({ desktop: false, reducedMotion: true });
+    const onClose = vi.fn();
+    render(<NavHarness onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(routerPush).toHaveBeenCalledExactlyOnceWith("/batches");
+  });
+
+  it("navigates immediately on a desktop (static column) viewport", () => {
+    stubMedia({ desktop: true, reducedMotion: false });
+    render(<NavHarness onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+
+    expect(routerPush).toHaveBeenCalledExactlyOnceWith("/batches");
+  });
+
+  it("navigates via the safety timeout if transitionend never fires", () => {
+    vi.useFakeTimers();
+    stubMedia({ desktop: false, reducedMotion: false });
+    render(<NavHarness onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+    expect(routerPush).not.toHaveBeenCalled();
+
+    // No transitionend arrives; the fallback timer fires the navigation.
+    vi.advanceTimersByTime(250);
+    expect(routerPush).toHaveBeenCalledExactlyOnceWith("/batches");
+  });
+
+  it("navigates only once when transitionend and the timeout both occur", () => {
+    vi.useFakeTimers();
+    stubMedia({ desktop: false, reducedMotion: false });
+    render(<NavHarness onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+    endTransform(screen.getByTestId("drawer"));
+    vi.advanceTimersByTime(500); // timer would fire too, but navigation is one-shot
+
+    expect(routerPush).toHaveBeenCalledExactlyOnceWith("/batches");
   });
 });

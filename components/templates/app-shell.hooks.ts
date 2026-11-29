@@ -1,3 +1,4 @@
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -235,4 +236,89 @@ export function useDrawerDismissAndLock(
       }
     };
   }, [open, navRef, onClose]);
+}
+
+/**
+ * Safety cap (ms) for waiting on the drawer's slide-out `transitionend` before
+ * navigating anyway. Comfortably above the 200ms close transition, so a missed
+ * or interrupted `transitionend` (an edge case in some engines) can never strand
+ * the navigation.
+ */
+const CLOSE_NAV_FALLBACK_MS = 250;
+
+/** Whether the user has asked for reduced motion (so we skip the close delay). */
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** Whether the drawer is a static desktop column (lg+), where there's no close animation. */
+function isDesktopViewport(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(min-width: 1024px)").matches
+  );
+}
+
+/**
+ * Navigate from a drawer link so the drawer's slide-out animation plays *first*,
+ * then the route changes — which reads as cleaner than swapping the page out
+ * from under an open drawer. Returns `navigateWithClose(href)` for a link's
+ * `onClick` to call (after `preventDefault()`).
+ *
+ * Only the mobile slide-over defers: on `lg`+ the drawer is a static column with
+ * nothing to animate, and when the user prefers reduced motion there's no
+ * transition to wait for — both navigate immediately. Otherwise it triggers the
+ * close (via `onClose`) and waits for the drawer's `transform` `transitionend`
+ * before pushing the route, with {@link CLOSE_NAV_FALLBACK_MS} as a backstop so
+ * a missed event can't strand the navigation. Navigation happens exactly once,
+ * whichever fires first.
+ *
+ * @param navRef   ref to the drawer element (whose transition we await)
+ * @param onClose  closes the drawer (flips the shell's `mobileOpen` to false)
+ */
+export function useDrawerCloseThenNavigate(
+  navRef: RefObject<HTMLElement | null>,
+  onClose: () => void,
+): (href: string) => void {
+  const router = useRouter();
+
+  return useCallback(
+    (href: string) => {
+      const drawer = navRef.current;
+
+      // No animation to wait for → go now. (Desktop static column, reduced
+      // motion, or the drawer element somehow missing.)
+      if (!drawer || isDesktopViewport() || prefersReducedMotion()) {
+        onClose();
+        router.push(href);
+        return;
+      }
+
+      // Start the close, then navigate when the slide-out finishes — once,
+      // whether that's the real `transitionend` or the fallback timer.
+      let navigated = false;
+      const go = () => {
+        if (navigated) return;
+        navigated = true;
+        drawer.removeEventListener("transitionend", onTransitionEnd);
+        clearTimeout(timer);
+        router.push(href);
+      };
+      // Only the drawer's own transform transition counts — not a bubbled
+      // transition from a child, nor the opacity/other properties.
+      const onTransitionEnd = (event: TransitionEvent) => {
+        if (event.target === drawer && event.propertyName === "transform") go();
+      };
+
+      drawer.addEventListener("transitionend", onTransitionEnd);
+      const timer = setTimeout(go, CLOSE_NAV_FALLBACK_MS);
+      onClose();
+    },
+    [navRef, onClose, router],
+  );
 }

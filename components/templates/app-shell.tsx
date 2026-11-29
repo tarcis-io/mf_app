@@ -8,6 +8,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { signOutAction } from "@/app/actions";
 import BatchesIconSvg from "@/components/batches-icon";
 import {
+  useDrawerCloseThenNavigate,
   useDrawerDismissAndLock,
   useDrawerDragToClose,
 } from "@/components/templates/app-shell.hooks";
@@ -164,6 +165,31 @@ export default function AppShell({ title, userLabel, children }: AppShellProps) 
   const navRef = useRef<HTMLElement>(null);
 
   const closeDrawer = useCallback(() => setMobileOpen(false), []);
+  // Navigate so the drawer's slide-out animation plays before the route changes
+  // (mobile only; desktop/reduced-motion go immediately). See the hook.
+  const navigateWithClose = useDrawerCloseThenNavigate(navRef, closeDrawer);
+
+  // A drawer link's click handler: defer the navigation until the drawer has
+  // animated closed. New-tab intents (a modifier held, or a non-left click) are
+  // left to the browser — only a plain activation is intercepted. Shared by the
+  // nav items and the brand link so they behave identically.
+  const onNavLinkClick = useCallback(
+    (href: string, event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.button !== 0
+      ) {
+        return;
+      }
+      event.preventDefault();
+      navigateWithClose(href);
+    },
+    [navigateWithClose],
+  );
 
   // Render one nav entry. Kept as a single helper so the primary and secondary
   // lists share identical markup and the active-link rule lives in one place.
@@ -180,7 +206,7 @@ export default function AppShell({ title, userLabel, children }: AppShellProps) 
       <li key={item.href}>
         <Link
           href={item.href}
-          onClick={closeDrawer}
+          onClick={(event) => onNavLinkClick(item.href, event)}
           aria-current={active ? "page" : undefined}
           className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none ${
             active
@@ -265,7 +291,7 @@ export default function AppShell({ title, userLabel, children }: AppShellProps) 
         <div className="flex h-16 items-center gap-2.5 border-b border-sidebar-border px-5">
           <Link
             href="/"
-            onClick={closeDrawer}
+            onClick={(event) => onNavLinkClick("/", event)}
             className="flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Image

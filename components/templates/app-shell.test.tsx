@@ -1,10 +1,17 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// usePathname drives the active-link highlight. Program it per test via the
-// hoisted mock so we can assert which item is marked current.
-const { usePathname } = vi.hoisted(() => ({ usePathname: vi.fn(() => "/") }));
-vi.mock("next/navigation", () => ({ usePathname }));
+// usePathname drives the active-link highlight (programmed per test). useRouter
+// backs the drawer's close-then-navigate: the hook calls `router.push`, so
+// expose a spy to assert navigation happened (and with which href).
+const { usePathname, routerPush } = vi.hoisted(() => ({
+  usePathname: vi.fn(() => "/"),
+  routerPush: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  usePathname,
+  useRouter: () => ({ push: routerPush }),
+}));
 
 // next/link's real click handler calls preventDefault and hands off to the App
 // Router's navigator, which isn't wired up in jsdom. The shell only relies on
