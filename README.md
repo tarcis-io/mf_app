@@ -16,13 +16,12 @@ pnpm setup    # scaffold a ready-to-run .env.local
 pnpm dev      # http://localhost:3000
 ```
 
-`pnpm setup` here runs this project's own script (`scripts/generate-env.mjs`
-via the `setup` entry in `package.json`), not pnpm's built-in PATH setup. It
-scaffolds a ready-to-run `.env.local` (a generated `AUTH_SECRET` plus dev-login
-enabled) so `pnpm dev` boots with no Google setup, and never overwrites an
-existing file. See [Local dev without Google](#local-dev-without-google) for how
-that works, or [Google OAuth setup](#google-oauth-setup) to use real sign-in
-instead.
+`pnpm setup` runs this project's script (`scripts/generate-env.mjs`), not pnpm's
+built-in PATH setup. It scaffolds a ready-to-run `.env.local` — a generated
+`AUTH_SECRET` plus dev-login enabled, so `pnpm dev` boots with no Google setup —
+and never overwrites an existing file. See
+[Local dev without Google](#local-dev-without-google), or
+[Google OAuth setup](#google-oauth-setup) for real sign-in.
 
 ## Authentication
 
@@ -118,16 +117,14 @@ directive-by-directive rationale lives next to the code in
 response headers by `next.config.ts`); `proxy.ts` handles only auth
 route-protection.
 
-**Service-to-service calls.** In production, every request `mf_app` makes to
-`mf_service` carries a Google-signed OIDC ID token, fetched directly from the
-Cloud Run metadata server (no external dependency) for mf-app's service account,
-with the audience set to `MF_SERVICE_URL`. This lets `mf_service` run privately
-and accept calls only from mf-app — see `lib/mf-service.ts` and
-[`DEPLOYMENT.md`](./DEPLOYMENT.md#service-to-service-authentication) (including
-the `roles/run.invoker` grant). It's separate from the per-user `X-User-Id`
-header: the token authenticates the service, `X-User-Id` identifies the end
-user. Token minting is skipped outside production, so local dev needs no Google
-credentials for it.
+**Service-to-service calls.** In production, every request to `mf_service`
+carries a Google-signed OIDC ID token (from the Cloud Run metadata server) so
+`mf_service` can run privately and accept calls only from mf-app. It's separate
+from the per-user `X-User-Id` header — the token authenticates the *service*,
+`X-User-Id` identifies the *user* — and is skipped outside production, so local
+dev needs no Google credentials. Full flow (and the `roles/run.invoker` grant)
+in `lib/mf-service.ts` and
+[`DEPLOYMENT.md`](./DEPLOYMENT.md#service-to-service-authentication).
 
 ## Pages
 
@@ -193,7 +190,8 @@ mf_app/                                    # repository root
 │   ├── generate-env.mjs                   # `pnpm setup`: scaffold a ready-to-run .env.local (AUTH_SECRET + dev-login)
 │   └── generate-env.test.ts
 ├── test/
-│   └── colors.ts                          # shared test helper: hex↔rgb() color-mix assertions
+│   ├── colors.ts                          # shared test helper: hex↔rgb() color-mix assertions
+│   └── matchmedia.ts                      # shared test helper: controllable matchMedia stub
 ├── types/
 │   └── next-auth.d.ts                     # Auth.js type augmentation (session.user.id)
 ├── lib/
@@ -214,6 +212,8 @@ mf_app/                                    # repository root
 │   ├── card.test.tsx
 │   ├── dialog.tsx                         # shared modal built on <dialog> (backdrop/Escape to close)
 │   ├── dialog.test.tsx
+│   ├── dialog-parts.tsx                   # shared dialog footer/buttons/error-banner primitives
+│   ├── dialog-parts.test.tsx
 │   ├── batch-status.tsx                   # status labels + colors + StatusBadge (shared by card & list)
 │   ├── batch-status.test.tsx
 │   ├── batches-icon.tsx                   # shared "batches" glyph (drawer link + card title)

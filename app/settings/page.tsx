@@ -18,11 +18,7 @@ export default function Settings() {
   );
 }
 
-/**
- * A half-filled circle — the conventional "appearance / theme" glyph (the split
- * reads as light/dark). Decorative; the title names the card. Inherits
- * `text-primary` via `currentColor`.
- */
+/** A half-filled circle (the split reads as light/dark) for the Theme card. Decorative; inherits `text-primary`. */
 function ThemeIcon() {
   return (
     <svg

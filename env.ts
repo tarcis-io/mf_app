@@ -1,26 +1,17 @@
 /**
- * Runtime validation of required environment variables.
+ * Runtime validation of required environment variables — turns a missing var
+ * from a confusing first-sign-in failure into an explicit error at server start.
+ * DEPLOYMENT.md is the authoritative list of what's required where; the checks
+ * below must stay in sync with it.
  *
- * Without the required vars the app boots fine and then fails confusingly at
- * the first sign-in; this module turns that into an immediate, explicit failure
- * at server start. The authoritative list of variables, which are required
- * where, and how to supply them lives in DEPLOYMENT.md — the names below must
- * stay in sync with it.
- *
- * Validation deliberately does NOT run during `next build`: the build step only
- * needs to compile and prerender static output, and the real secrets are
- * typically absent at build time (they're injected at deploy). We detect the
- * build phase via `NEXT_PHASE` and skip there.
+ * Skipped during `next build` (detected via `NEXT_PHASE`): the build only
+ * compiles/prerenders, and the real secrets are injected at deploy, not build.
  */
 
 /**
- * A single environment-variable requirement.
- *   - `name`     — the variable's name (used in error output).
- *   - `validate` — returns `true` when the current value is acceptable.
- *   - `describe` — a tailored one-line explanation of *this* variable's
- *     problem, shown when it fails. Kept per-check so each failure carries its
- *     own guidance (a bare "AUTH_TRUST_HOST is missing" would lose the Cloud
- *     Run / `UntrustedHost` context that trips people up).
+ * A single environment-variable requirement. `describe` is kept per-check so
+ * each failure carries its own guidance (e.g. the `UntrustedHost` context for
+ * `AUTH_TRUST_HOST`), not a generic "is missing".
  */
 interface EnvCheck {
   name: string;
@@ -38,27 +29,15 @@ function show(value: string | undefined): string {
   return value === undefined ? "undefined" : `"${value}"`;
 }
 
-/**
- * Values accepted as "on" for `AUTH_TRUST_HOST`. Auth.js trusts the proxy's
- * forwarded Host header only when this is truthy; `"false"`/`"0"` leave the app
- * rejecting requests with `UntrustedHost` at sign-in. See DEPLOYMENT.md.
- */
+/** Values accepted as "on" for `AUTH_TRUST_HOST` (`"false"`/`"0"` break sign-in). */
 const TRUTHY = new Set(["true", "1"]);
 
 /**
- * Whether the dev-only Credentials login is enabled (see the provider in
- * `@/auth` and the button in `app/login/page.tsx`). It lets you sign in as a
- * fake user to click through the authenticated pages locally without Google
- * OAuth.
- *
- * Double-gated so it can never be active in a deployed build:
- *   1. `NODE_ENV !== "production"` — the Docker image sets `NODE_ENV=production`
- *      (see Dockerfile), so this is false in every deploy regardless of flags.
- *   2. `AUTH_DEV_LOGIN === "true"` — an explicit opt-in; absent by default, so
- *      a normal `pnpm dev` without it still uses Google only.
- *
- * Exported so `@/auth` and the login page share the exact same gate, and so it
- * can be unit-tested directly.
+ * Whether the dev-only Credentials login is enabled — a one-click fake sign-in
+ * for browsing the authed pages locally without Google. Double-gated so it can
+ * never be active in a deploy: `NODE_ENV !== "production"` (the Docker image
+ * sets production) AND an explicit `AUTH_DEV_LOGIN === "true"` opt-in. Exported
+ * so `@/auth` and the login page share the exact same gate.
  */
 export function isDevLoginEnabled(): boolean {
   return (
@@ -67,10 +46,7 @@ export function isDevLoginEnabled(): boolean {
   );
 }
 
-/**
- * The session-signing secret, required in every environment (even with dev
- * login, which still issues a signed JWT session).
- */
+/** The session-signing secret, required everywhere (dev login still signs a JWT). */
 const AUTH_SECRET_REQUIRED: EnvCheck = {
   name: "AUTH_SECRET",
   validate: isNonEmpty,
@@ -78,9 +54,8 @@ const AUTH_SECRET_REQUIRED: EnvCheck = {
 };
 
 /**
- * The Google OAuth credentials. Required whenever Google is a usable provider —
- * i.e. always, *except* when the dev-only Credentials login is enabled (then you
- * can sign in without Google, so only `AUTH_SECRET` is strictly needed to run).
+ * Google OAuth credentials — required whenever Google is a usable provider, i.e.
+ * always except when dev login is enabled (then Google isn't needed to sign in).
  */
 const GOOGLE_CREDENTIALS_REQUIRED: EnvCheck[] = [
   "AUTH_GOOGLE_ID",
@@ -92,21 +67,12 @@ const GOOGLE_CREDENTIALS_REQUIRED: EnvCheck[] = [
 }));
 
 /**
- * Variables required only in production. This is the single source of truth for
- * the production env contract (keep it in sync with DEPLOYMENT.md):
- *   - `AUTH_URL` lets Auth.js build correct OAuth callback URLs behind a proxy;
- *     locally it's inferred from the request. Presence + non-empty.
- *   - `AUTH_TRUST_HOST` must be present *and* truthy (`"true"`/`"1"`): its
- *     *value* matters, not just its presence, because `AUTH_TRUST_HOST=false`
- *     satisfies a mere presence check yet still breaks sign-in. Behind a
- *     TLS-terminating proxy like Cloud Run, Auth.js rejects every request with
- *     `UntrustedHost` unless this is enabled — the single most common "works
- *     locally, breaks in prod" failure.
- *   - `MF_SERVICE_URL` is the base URL of `mf_service`, the API this app calls
- *     server-side for batch data (see `lib/mf-service.ts`). Presence +
- *     non-empty. Not required locally — without it the batches card simply
- *     shows its error state and the rest of the app works — but a production
- *     deploy without it is a misconfiguration worth catching at startup.
+ * Variables required only in production (the code's enforcement of the contract
+ * documented in DEPLOYMENT.md). Note `AUTH_TRUST_HOST` checks the *value*, not
+ * just presence: `AUTH_TRUST_HOST=false` passes a presence check yet still
+ * breaks sign-in with `UntrustedHost` behind a proxy — the most common
+ * works-locally-breaks-in-prod failure. The per-check `describe` strings carry
+ * the rest. All three are inferred/optional locally.
  */
 const PRODUCTION_REQUIRED: EnvCheck[] = [
   {
@@ -143,19 +109,17 @@ function isBuildPhase(): boolean {
 }
 
 /**
- * Validate every required environment variable in a single pass. Throws one
- * descriptive error listing *all* problems at once (rather than failing one at
- * a time across restarts), with a remediation hint. Called once at module load
- * from `@/auth`.
+ * Validate every required var in one pass, throwing a single error listing *all*
+ * problems at once (not one per restart). Called once at module load from
+ * `@/auth`.
  */
 export function validateEnv(): void {
   if (isBuildPhase()) return;
 
   const checks = [
     AUTH_SECRET_REQUIRED,
-    // Google creds aren't needed when the dev-only Credentials login is on —
-    // you sign in without Google then. (Dev login can't be enabled in
-    // production, so this never relaxes the prod contract; see isDevLoginEnabled.)
+    // Google creds aren't needed when dev login is on (and dev login can't be on
+    // in production, so this never relaxes the prod contract).
     ...(isDevLoginEnabled() ? [] : GOOGLE_CREDENTIALS_REQUIRED),
     ...(process.env.NODE_ENV === "production" ? PRODUCTION_REQUIRED : []),
   ];

@@ -4,48 +4,30 @@ import Google from "next-auth/providers/google";
 
 import { isDevLoginEnabled, validateEnv } from "@/env";
 
-// Fail fast at server start if required secrets are missing, rather than
-// surfacing a confusing error at the first sign-in. No-op during `next build`.
-// See `@/env` and DEPLOYMENT.md.
-//
-// This runs as an import side-effect, and this module is the import root for
-// both the app and the proxy (`proxy.ts` imports from here), so this single
-// call is what validates the environment in every server runtime — there is no
-// separate hook in `proxy.ts`.
+// Fail fast at server start on missing secrets (no-op during `next build`; see
+// `@/env`). Runs as an import side-effect, and this module is the import root
+// for both the app and `proxy.ts`, so it validates every server runtime.
 validateEnv();
 
 /**
- * Auth.js (NextAuth v5) configuration for MassFlow AI.
- *
- * Authentication is handled entirely within `mf_app` using Google as the sole
- * identity provider. There is no database adapter, so sessions are stateless
- * JWTs stored in an encrypted cookie.
- *
- * The required environment variables are validated in `@/env` and documented
- * in DEPLOYMENT.md. The Google client ID/secret are read automatically from the
- * environment by the Google provider, so they are not referenced here.
+ * Auth.js (NextAuth v5) config. Google is the sole identity provider; no DB
+ * adapter, so sessions are stateless JWTs in an encrypted cookie. Required env
+ * vars are validated in `@/env`; the Google provider reads its ID/secret from
+ * the environment automatically.
  */
 
-/** The `authorized` callback's exact signature, derived from Auth.js config. */
+/** Exact callback signatures, derived from Auth.js config. */
 type AuthorizedCallback = NonNullable<
   NonNullable<NextAuthConfig["callbacks"]>["authorized"]
 >;
-
-/** The `session` callback's exact signature, derived from Auth.js config. */
 type SessionCallback = NonNullable<
   NonNullable<NextAuthConfig["callbacks"]>["session"]
 >;
 
 /**
- * Gatekeeper used by `proxy.ts` (see Next.js 16 proxy / middleware), run on
- * every matched request:
- *
- *   - On `/login`: authenticated users are redirected to the home page (they
- *     have no reason to see the login page); anonymous users may stay.
- *   - On every other matched route: a session is required. Returning `false`
- *     makes Auth.js redirect the visitor to the `signIn` page.
- *
- * Exported so it can be unit-tested directly (see `auth.test.ts`).
+ * Gatekeeper run by `proxy.ts` on every matched request: on `/login`, redirect
+ * authenticated users home (anonymous may stay); on every other route, require
+ * a session (`false` → Auth.js redirects to `signIn`). Exported for unit tests.
  */
 export const authorized: AuthorizedCallback = ({ auth, request }) => {
   const isLoggedIn = Boolean(auth?.user);
@@ -62,18 +44,9 @@ export const authorized: AuthorizedCallback = ({ auth, request }) => {
 };
 
 /**
- * Expose the Google account id (the OAuth `sub`) to the app as
- * `session.user.id`. With the JWT strategy Auth.js already stores the provider's
- * `sub` on `token.sub`, so this only copies it onto the session that Server
- * Components read via `auth()`.
- *
- * This id is what identifies the user to `mf_service`: it is sent as the
- * `X-User-Id` header (see `lib/mf-service.ts`), which scopes every batch to its
- * owner. Exported so it can be unit-tested directly (see `auth.test.ts`).
- *
- * `token.sub` is typed optional, so it's guarded; in practice Auth.js always
- * sets it for an authenticated JWT. `session.user.id` is typed via the module
- * augmentation in `types/next-auth.d.ts`.
+ * Copy `token.sub` onto `session.user.id` (typed via `types/next-auth.d.ts`),
+ * the id sent to mf_service as `X-User-Id` (see `lib/mf-service.ts`). Guarded
+ * though Auth.js always sets `sub` for an authenticated JWT. Exported for tests.
  */
 export const session: SessionCallback = ({ session, token }) => {
   if (token.sub) {
@@ -82,16 +55,12 @@ export const session: SessionCallback = ({ session, token }) => {
   return session;
 };
 
-/** The `jwt` callback's exact signature, derived from Auth.js config. */
 type JwtCallback = NonNullable<NonNullable<NextAuthConfig["callbacks"]>["jwt"]>;
 
 /**
- * Pin `token.sub` to the user id at sign-in. For the OAuth (Google) flow Auth.js
- * already sets `sub` to the provider's account id, but the Credentials provider
- * does not populate it reliably, so we copy it from the authenticated `user`
- * here. This keeps the `session` callback above provider-agnostic: it always has
- * a `token.sub` to surface as `session.user.id` (the `X-User-Id` for
- * `mf_service`). Exported for direct unit testing (see `auth.test.ts`).
+ * Pin `token.sub` to the user id at sign-in. The Google flow already sets it,
+ * but the Credentials provider doesn't populate it reliably — copying it here
+ * keeps the `session` callback provider-agnostic. Exported for tests.
  */
 export const jwt: JwtCallback = ({ token, user }) => {
   if (user?.id) {
@@ -100,11 +69,7 @@ export const jwt: JwtCallback = ({ token, user }) => {
   return token;
 };
 
-/**
- * The fake identity returned by the dev-only Credentials login. Its `id` becomes
- * `session.user.id` (and thus the `X-User-Id` sent to `mf_service`), so it's a
- * stable, obviously-fake value.
- */
+/** The stable, obviously-fake identity returned by the dev-only login. */
 const DEV_USER = {
   id: "dev-user",
   name: "Dev User",
@@ -112,11 +77,9 @@ const DEV_USER = {
 };
 
 /**
- * Dev-only sign-in provider: one click logs you in as `DEV_USER`, with no
- * password and no external service, so the authenticated pages can be browsed
- * locally without Google OAuth. Only added to `providers` when
- * `isDevLoginEnabled()` is true (never in production — see `@/env`). `authorize`
- * ignores its input and always returns the same fake user.
+ * Dev-only provider: one click signs in as `DEV_USER`, no password or external
+ * service. Added to `providers` only when `isDevLoginEnabled()` (never in prod;
+ * see `@/env`).
  */
 const devLoginProvider = Credentials({
   id: "dev-login",
@@ -126,12 +89,9 @@ const devLoginProvider = Credentials({
 });
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  // Google is always available; the dev-only Credentials provider is appended
-  // solely when explicitly enabled for local dev (see `isDevLoginEnabled`).
   providers: isDevLoginEnabled() ? [Google, devLoginProvider] : [Google],
-  session: { strategy: "jwt" }, // stateless (no DB adapter — see the file docblock)
-  // Route unauthenticated users to our custom login page instead of the
-  // Auth.js default page at `/api/auth/signin`.
+  session: { strategy: "jwt" }, // stateless — no DB adapter
+  // Our custom login page, not Auth.js's default `/api/auth/signin`.
   pages: {
     signIn: "/login",
   },

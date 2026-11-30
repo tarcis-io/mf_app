@@ -10,11 +10,10 @@ import EditBatchDialog, {
 import { BATCH_STATUSES, type BatchStatus } from "@/lib/mf-service";
 
 /**
- * One row's worth of data for the list. A projection of `Batch` (see
- * `@/lib/mf-service`) carrying only what a row renders, plus `createdLabel` —
- * the human-readable date, formatted on the server (see `BatchesListCard`) so
- * the output is deterministic and can't cause a hydration mismatch here. The
- * raw ISO `created` is kept for the `<time dateTime>` machine-readable value.
+ * One row's data: a projection of `Batch` carrying only what a row renders, plus
+ * `createdLabel` — the date formatted on the server (see `BatchesListCard`) so
+ * it's deterministic and can't cause a hydration mismatch. Raw ISO `created` is
+ * kept for the `<time dateTime>` value.
  */
 export interface BatchListItem {
   id: string;
@@ -30,36 +29,27 @@ export interface BatchListItem {
 const ALL = "all";
 
 interface BatchesListProps {
-  /**
-   * The user's batches, already sorted newest-first by the server. The list
-   * preserves this order; filtering never reorders.
-   */
+  /** The user's batches, sorted newest-first by the server. The list preserves this order; filtering never reorders. */
   batches: BatchListItem[];
 }
 
 /**
- * Interactive list of the signed-in user's batches, with two filters: a
- * free-text name filter (live, case-insensitive substring match) and a
- * single-select status combo box (`All statuses` + the five states). Both are
- * local component state — nothing is pushed to the URL and no refetch happens;
- * the server hands down the full sorted list once and all filtering is in the
- * browser.
+ * Interactive list of the user's batches with two filters: a live
+ * case-insensitive name filter and a status select (`All statuses` + the five
+ * states). Both are local state — nothing hits the URL and no refetch happens;
+ * the server hands down the full sorted list once and filtering is client-side.
  *
- * A Client Component: it owns the filter inputs' state. The data fetch itself
- * stays on the server (see `BatchesListCard`) so the `mf_service` base URL and
- * the per-user `X-User-Id` header never reach the browser.
- *
- * Rows show the batch name, a colored status badge (shared with the home
- * card — see `@/components/batch-status`), and the created date, in the
- * server's newest-first order. Empty states are contextual: a different message
- * when the user has no batches at all versus when the filters exclude them all.
+ * A Client Component owning the filter state. The data fetch stays on the server
+ * (see `BatchesListCard`) so the `mf_service` base URL and `X-User-Id` header
+ * never reach the browser. Empty states are contextual: no batches at all vs.
+ * none matching the filters.
  */
 export default function BatchesList({ batches }: BatchesListProps) {
   const [nameQuery, setNameQuery] = useState("");
   const [status, setStatus] = useState<BatchStatus | typeof ALL>(ALL);
 
-  // The field ids are generated so the component can appear more than once on a
-  // page without colliding label/control associations.
+  // Generated ids so the component can appear more than once per page without
+  // colliding label/control associations.
   const nameFilterId = useId();
   const statusFilterId = useId();
 
@@ -73,13 +63,11 @@ export default function BatchesList({ batches }: BatchesListProps) {
     });
   }, [batches, nameQuery, status]);
 
-  // "No batches yet" (the account has none) reads differently from "nothing
-  // matches your filters" (there are batches, just not in this view), so the
-  // empty state branches on whether any batches exist at all.
+  // "No batches yet" reads differently from "nothing matches your filters", so
+  // the empty state branches on whether any batches exist at all.
   const hasNoBatches = batches.length === 0;
 
-  // Which batch (if any) each row-action dialog is open for. Only the id + name
-  // are needed to drive edit/delete, so pass just those.
+  // Which batch each row-action dialog targets (id + name is all edit/delete need).
   const [editing, setEditing] = useState<EditableBatch | null>(null);
   const [deleting, setDeleting] = useState<EditableBatch | null>(null);
 
@@ -88,8 +76,7 @@ export default function BatchesList({ batches }: BatchesListProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Filters. Stack on mobile; sit side by side (name taking the slack) on
-          wider cards. */}
+      {/* Filters: stacked on mobile, side by side (name taking the slack) on wider cards. */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="flex flex-1 flex-col gap-1">
           <label
@@ -121,7 +108,8 @@ export default function BatchesList({ batches }: BatchesListProps) {
             onChange={(event) =>
               setStatus(event.target.value as BatchStatus | typeof ALL)
             }
-            className="h-10 w-full cursor-pointer rounded-lg border border-foreground/15 bg-background px-3 text-sm text-foreground outline-none transition-colors hover:border-foreground/25 focus-visible:border-foreground/25 focus-visible:ring-2 focus-visible:ring-primary"
+            // pr-9: room for the native dropdown arrow.
+            className="h-10 w-full cursor-pointer rounded-lg border border-foreground/15 bg-background pl-3 pr-9 text-sm text-foreground outline-none transition-colors hover:border-foreground/25 focus-visible:border-foreground/25 focus-visible:ring-2 focus-visible:ring-primary"
           >
             <option value={ALL}>All statuses</option>
             {BATCH_STATUSES.map((value) => (
@@ -156,7 +144,7 @@ export default function BatchesList({ batches }: BatchesListProps) {
                   {batch.createdLabel}
                 </time>
               </div>
-              {/* Right side: status, then the per-row edit/delete actions. */}
+              {/* Status, then the per-row edit/delete actions. */}
               <div className="flex shrink-0 items-center gap-1.5">
                 <StatusBadge status={batch.status} />
                 <div className="flex items-center gap-0.5">
@@ -184,9 +172,8 @@ export default function BatchesList({ batches }: BatchesListProps) {
         </ul>
       )}
 
-      {/* Row-action dialogs, rendered once and controlled by the state above.
-          `onDone` just clears the target — the list itself refreshes because
-          the actions call revalidatePath. */}
+      {/* Row-action dialogs, controlled by the state above. `onDone` just clears
+          the target — the list refreshes via the actions' revalidatePath. */}
       <EditBatchDialog
         batch={editing}
         open={editing !== null}
@@ -232,7 +219,7 @@ function IconButton({
   );
 }
 
-/** Pencil glyph for the edit action (decorative; the button carries the label). */
+/** Pencil glyph for edit — decorative (the button carries the label). */
 function PencilIcon() {
   return (
     <svg
@@ -251,7 +238,7 @@ function PencilIcon() {
   );
 }
 
-/** Trash glyph for the delete action (decorative; the button carries the label). */
+/** Trash glyph for delete — decorative (the button carries the label). */
 function TrashIcon() {
   return (
     <svg

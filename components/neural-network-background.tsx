@@ -11,24 +11,21 @@ interface Node {
 
 const NODE_COUNT = 90;
 const LINK_DISTANCE = 160;
-// Max per-frame drift (px) on each axis; nodes get a random velocity in
-// [-NODE_SPEED, NODE_SPEED]. Kept low so the backdrop stays calm.
+// Max per-frame drift (px) per axis; velocity is random in [-NODE_SPEED,
+// NODE_SPEED]. Low so the backdrop stays calm.
 const NODE_SPEED = 0.5;
 
-// The node/link hues come from the theme tokens (`--primary`, `--foreground`
-// in globals.css) so the backdrop tracks the brand automatically; only the
-// opacities — which keep the backdrop faint — live here. Fallbacks match the
-// current token values in case the custom properties can't be read.
+// Node/link hues come from the theme tokens (`--primary`, `--foreground`) so the
+// backdrop tracks the brand; only the opacities (which keep it faint) live here.
+// Fallbacks match the current token values if the properties can't be read.
 const NODE_OPACITY = 0.35;
 const LINK_OPACITY = 0.08;
 const NODE_FALLBACK = "#f97316";
 const LINK_FALLBACK = "#000000";
 
 /**
- * A subtle, animated neural-network backdrop: nodes drift slowly and draw a
- * faint line to nearby nodes, implying a living network. Rendered on a full-
- * bleed canvas, kept almost transparent so it never competes with foreground
- * content. Decorative only — not interactive.
+ * A subtle animated backdrop: nodes drift and draw faint links to nearby nodes.
+ * Full-bleed canvas, near-transparent, decorative only (not interactive).
  */
 export default function NeuralNetworkBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -45,9 +42,8 @@ export default function NeuralNetworkBackground() {
     let nodes: Node[] = [];
     let animationFrame = 0;
 
-    // Resolve the theme tokens to concrete colors with the opacities above
-    // baked in. Read once on mount; `color-mix` keeps the hue sourced from the
-    // CSS custom property while applying our alpha.
+    // Resolve the theme tokens to concrete colors with the opacities baked in.
+    // Read once on mount; `color-mix` keeps the hue from the token.
     const styles = getComputedStyle(canvas);
     const readToken = (name: string, fallback: string) =>
       styles.getPropertyValue(name).trim() || fallback;
@@ -76,11 +72,9 @@ export default function NeuralNetworkBackground() {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.scale(dpr, dpr);
       createNodes();
-      // Resizing the backing store (`canvas.width`/`height` above) clears the
-      // canvas. While animating, the next `step` repaints immediately; but in
-      // the reduced-motion (static) state there is no loop, so repaint here or
-      // the canvas would be left blank until the motion preference changes.
-      // `animationFrame === 0` means the loop isn't running.
+      // Resizing the backing store clears the canvas. The animation loop
+      // repaints next frame, but the static (reduced-motion) state has no loop,
+      // so repaint here or it'd stay blank. `animationFrame === 0` = not running.
       if (animationFrame === 0) draw();
     };
 
@@ -98,9 +92,8 @@ export default function NeuralNetworkBackground() {
       }
     };
 
-    // Paint the current node/link positions. Split from `advance` so the
-    // reduced-motion path can render a single static frame without ever moving
-    // the nodes (see below).
+    // Paint the current positions. Split from `advance` so the reduced-motion
+    // path can render one static frame without moving the nodes.
     const draw = () => {
       ctx.clearRect(0, 0, width, height);
 
@@ -142,17 +135,13 @@ export default function NeuralNetworkBackground() {
       animationFrame = requestAnimationFrame(step);
     };
 
-    // Respect the OS "reduce motion" accessibility preference: users who enable
-    // it (often for vestibular/motion sensitivity) should not get a perpetually
-    // animating backdrop. When reduced motion is requested we still render the
-    // network — a single static frame — but never start the rAF loop. The
-    // preference is honored live: toggling it starts or stops the animation
-    // without a reload.
+    // Respect "reduce motion": render one static frame but never start the rAF
+    // loop. Honored live — toggling it starts/stops the animation without a reload.
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     const start = () => {
-      // Guard against a double-start (e.g. a `change` event firing while the
-      // loop is already running): a leaked frame id would never be cancelled.
+      // Guard against a double-start (a `change` event while already running):
+      // the leaked frame id would never be cancelled.
       if (animationFrame) return;
       animationFrame = requestAnimationFrame(step);
     };

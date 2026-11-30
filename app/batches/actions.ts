@@ -15,29 +15,22 @@ import {
 } from "@/lib/mf-service";
 
 /**
- * The result every batch Server Action (create / rename / delete) returns
- * instead of throwing, so the calling dialog can keep itself open and show a
- * banner on failure, then close + refresh on success. A discriminated union on
- * `ok`, so a caller that has checked `ok` gets the right fields with no optional
- * chaining: the success branch carries nothing, and the failure branch
- * *guarantees* an `error` message for the banner. The optional `duplicate` flag
- * lets a dialog treat a taken name (409) as a field-level problem — marking the
- * name input `aria-invalid` and focusing it — rather than a generic banner; the
- * delete action never sets it.
- *   - `{ ok: true }`                      — succeeded; the list has been revalidated.
- *   - `{ ok: false, duplicate: true }`    — the name is already taken (409).
- *   - `{ ok: false, error, duplicate?: false }` — anything else (missing file, network, …).
+ * What every batch Server Action (create / rename / delete) returns instead of
+ * throwing, so the dialog can stay open and show a banner on failure, then close
+ * + refresh on success. A discriminated union on `ok`, so after checking `ok` a
+ * caller gets the right fields without optional chaining: the failure branch
+ * guarantees an `error` message. The optional `duplicate` flag lets a dialog
+ * treat a taken name (409) as a field-level problem (mark the input invalid,
+ * focus it) rather than a generic banner; delete never sets it.
  */
 export type BatchActionResult =
   | { ok: true }
   | { ok: false; duplicate?: boolean; error: string };
 
 /**
- * Revalidate every page whose render depends on the user's batch list, after a
- * create / rename / delete. That's the `/batches` page itself *and* the home
- * page (`/`), whose `BatchesCard` reads the same list for its total + per-status
- * breakdown (see `components/batches-card.tsx`) — without revalidating `/`, the
- * home count would go stale after a mutation made on `/batches`.
+ * Revalidate every page whose render depends on the batch list after a mutation:
+ * `/batches` *and* `/`, whose `BatchesCard` reads the same list — without `/`,
+ * the home count would go stale after a mutation made on `/batches`.
  */
 function revalidateBatchViews(): void {
   revalidatePath("/batches");
@@ -45,11 +38,10 @@ function revalidateBatchViews(): void {
 }
 
 /**
- * Read the trimmed batch name from a submitted form. `FormData.get` returns
- * `string | File | null`, so a non-string entry (e.g. a part that arrived as a
- * `File`) is treated as absent rather than coerced — `String(aFile)` would yield
+ * Read the trimmed batch name from a form. A non-string entry (a part that
+ * arrived as a `File`) is treated as absent, not coerced — `String(aFile)` is
  * `"[object File]"`, a non-empty value that would slip past the required-name
- * check. Shared by the create and rename actions.
+ * check. Shared by create and rename.
  */
 function readName(formData: FormData): string {
   const value = formData.get("name");
@@ -57,14 +49,12 @@ function readName(formData: FormData): string {
 }
 
 /**
- * Server Action behind the "New batch" dialog (see `components/new-batch-dialog`).
- * Colocated with the Batches page rather than in `app/actions.ts` (which is the
- * auth actions) so batch concerns stay together and discoverable.
+ * Server Action behind the "New batch" dialog. Colocated with the Batches page
+ * (not `app/actions.ts`, which is auth) so batch concerns stay together.
  *
- * It runs on the server, so the per-user `X-User-Id` and the `mf_service` base
- * URL never reach the browser: the dialog (a Client Component) submits the form
- * fields + files, and this action reads the session, forwards them to
- * `createBatch`, and revalidates the list. Returns a {@link BatchActionResult}.
+ * Runs server-side, so `X-User-Id` and the `mf_service` base URL stay off the
+ * browser: it reads the session, forwards the submitted fields + files to
+ * `createBatch`, and revalidates. Returns a {@link BatchActionResult}.
  */
 export async function createBatchAction(
   formData: FormData,
@@ -80,9 +70,9 @@ export async function createBatchAction(
     return { ok: false, duplicate: false, error: "Please enter a batch name." };
   }
 
-  // Pull the five required files out of the submitted form by their field
-  // names. A missing or non-File entry is rejected here rather than sending a
-  // malformed request (the dialog also validates, so this is defense-in-depth).
+  // Pull the five required files by field name. A missing or non-File entry is
+  // rejected here rather than sending a malformed request (defense-in-depth —
+  // the dialog also validates).
   const files = {} as BatchFiles;
   for (const { key, field } of BATCH_FILE_FIELDS) {
     const value = formData.get(field);
@@ -102,8 +92,7 @@ export async function createBatchAction(
     if (error instanceof DuplicateBatchNameError) {
       return { ok: false, duplicate: true, error: error.message };
     }
-    // Log server-side for diagnosability (status / network), but hand the user
-    // a generic message rather than leaking internals.
+    // Log server-side for diagnosability; hand the user a generic message.
     console.error("createBatchAction: failed to create batch", error);
     return {
       ok: false,
@@ -117,13 +106,9 @@ export async function createBatchAction(
 }
 
 /**
- * Server Action behind the "Edit batch" dialog: rename one batch. Same shape
- * and reasoning as `createBatchAction` — runs server-side (so `X-User-Id` stays
- * off the client), returns a typed result so the dialog can show a banner
- * (distinguishing a duplicate name) and close + refresh on success.
- *
- * `id` is bound by the caller (the dialog knows which batch it's editing); the
- * new name comes from the submitted form.
+ * Server Action behind the "Edit batch" dialog: rename one batch. Same shape and
+ * reasoning as `createBatchAction`. `id` is bound by the caller; the new name
+ * comes from the form.
  */
 export async function renameBatchAction(
   id: string,
@@ -170,9 +155,8 @@ export async function renameBatchAction(
 }
 
 /**
- * Server Action behind the "Delete batch" confirmation dialog: delete one
- * batch. Returns a typed result (no `duplicate` case) so the dialog can show a
- * banner on failure and close + refresh on success. `id` is bound by the caller.
+ * Server Action behind the "Delete batch" dialog: delete one batch. Typed result
+ * with no `duplicate` case. `id` is bound by the caller.
  */
 export async function deleteBatchAction(
   id: string,
@@ -189,8 +173,8 @@ export async function deleteBatchAction(
   try {
     await deleteBatch(userId, id);
   } catch (error) {
-    // A batch that's already gone is effectively success from the user's point
-    // of view: the goal was to remove it. Refresh so the stale row disappears.
+    // A batch that's already gone is success — the goal was to remove it.
+    // Refresh so the stale row disappears.
     if (error instanceof BatchNotFoundError) {
       revalidateBatchViews();
       return { ok: true };

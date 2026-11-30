@@ -3,20 +3,16 @@
 import ErrorPage from "@/components/error-page";
 
 /**
- * Generic error boundary for the route tree, rendered by Next.js when a page or
- * nested segment throws while rendering. Must be a Client Component (Next's
+ * Generic error boundary for the route tree. Must be a Client Component (Next's
  * `error.tsx` convention).
  *
- * Next passes `{ error, reset }` props, but this boundary uses neither: the
- * recovery action is a plain navigation "Back to home" (in the shared
- * `ErrorPage`), not `reset()` — a full navigation to `/` is a more reliable way
- * out of a broken state than re-rendering the same failed segment in place — and
- * the message is intentionally generic rather than echoing the error. The props
- * are therefore left undeclared. (`error` is still reported to Next's own error
- * logging regardless.)
+ * Next passes `{ error, reset }` but this uses neither: recovery is a plain "Back
+ * to home" navigation (in `ErrorPage`), not `reset()` — a full navigation to `/`
+ * is more reliable than re-rendering the same failed segment — and the message
+ * is intentionally generic. (`error` is still reported to Next's error logging.)
  *
- * This boundary does not catch errors thrown by the root `app/layout.tsx`
- * itself; a `global-error.tsx` would be needed for that (not added here).
+ * Does not catch errors from the root `app/layout.tsx`; that needs a
+ * `global-error.tsx` (not added here).
  */
 export default function Error() {
   return (

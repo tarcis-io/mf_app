@@ -25,21 +25,16 @@ interface DeleteBatchDialogProps {
 
 /**
  * Confirmation dialog for deleting a batch. Controlled by the list (which owns
- * `open` and the target `batch`). The modal shell comes from the shared
- * `Dialog`; the delete runs server-side via `deleteBatchAction` (so `X-User-Id`
- * stays off the client).
+ * `open` and the target `batch`); the delete runs server-side via
+ * `deleteBatchAction` (so `X-User-Id` stays off the client).
  *
- * The copy names the batch so the user confirms the right one. The confirm
- * button is styled destructively. A failure surfaces in a banner and keeps the
- * dialog open; on success it closes and the list revalidates. Deleting a batch
- * that's already gone is treated as success by the action, so a stale row still
- * disappears.
+ * The copy names the batch, the confirm button is destructive, and a failure
+ * surfaces in a banner and keeps the dialog open. Deleting a batch that's
+ * already gone is treated as success, so a stale row still disappears.
  *
- * The confirmation body (which owns the transient error/pending state) is
- * mounted only while there's a target batch and keyed on its id — so, like the
- * edit/new dialogs, its state is created fresh on each open and discarded on
- * close. A failed-delete banner therefore can't linger into a reopen for another
- * row, with no manual reset needed.
+ * The body (which owns the transient error/pending state) is mounted only while
+ * there's a target batch and keyed on its id, so its state starts fresh each
+ * open — a failed-delete banner can't linger into a reopen for another row.
  */
 export default function DeleteBatchDialog({
   batch,

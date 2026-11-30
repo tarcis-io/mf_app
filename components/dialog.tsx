@@ -6,9 +6,9 @@ interface DialogProps {
   /** Whether the dialog is shown. Controlled by the parent. */
   open: boolean;
   /**
-   * Called when the dialog requests to close — a backdrop click, the Escape
-   * key, or the native close. The parent flips its own `open` state to false in
-   * response (the dialog never closes itself behind the parent's back).
+   * Called when the dialog requests to close (backdrop click, Escape, native
+   * close). The parent flips its own `open` to false — the dialog never closes
+   * itself behind the parent's back.
    */
   onClose: () => void;
   /** Accessible title, rendered as the header `<h2>`. */
@@ -18,35 +18,29 @@ interface DialogProps {
 }
 
 /**
- * A modal dialog built on the platform `<dialog>` element, shared by the
- * batches dialogs (new / edit / delete) so they behave identically. Opening it
- * with `showModal()` gives a backdrop, focus trapping, and Escape-to-close for
- * free; this component adds the two things that aren't automatic: closing on a
- * backdrop click, and keeping the parent's `open` state in sync when the
- * platform closes the dialog (Escape) so it can be reopened.
+ * A modal dialog on the platform `<dialog>` element, shared by the batches
+ * dialogs (new / edit / delete). `showModal()` gives a backdrop, focus trapping,
+ * and Escape-to-close for free; this component adds the two non-automatic bits:
+ * closing on a backdrop click, and syncing the parent's `open` back when the
+ * platform closes the dialog (Escape).
  *
  * Controlled: the parent owns `open` and reacts to `onClose`. Children are
- * always rendered (the dialog element is just hidden when closed); a feature
- * dialog that wants its body created fresh on each open — so no form state
- * lingers between opens — gates its own children on `open` (see
- * `NewBatchDialog` / `EditBatchDialog`, which mount their form only while open).
- * A dialog whose body stays mounted (e.g. `DeleteBatchDialog`) resets its own
- * transient state on close instead.
+ * always rendered (the element is just hidden when closed). A feature dialog
+ * that wants a fresh body per open gates its own children on `open` (see
+ * `NewBatchDialog` / `EditBatchDialog`); one whose body stays mounted (e.g.
+ * `DeleteBatchDialog`) resets its transient state on close instead.
  */
 export default function Dialog({ open, onClose, title, children }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
-  // Drive the native element from the `open` prop. `showModal()`/`close()` are
-  // idempotent-guarded against the element's current state so re-renders don't
-  // re-open or double-close.
+  // Drive the native element from `open`. `showModal()`/`close()` are guarded
+  // against the element's current state so re-renders don't re-open/double-close.
   //
-  // Initial focus: the batch form dialogs mark their name input `autoFocus`.
-  // `showModal()` runs the dialog's focusing steps, which honor a descendant's
-  // `autofocus` attribute — and that attribute is already in the DOM here,
-  // because a feature dialog's children are committed before this (post-commit)
-  // effect calls `showModal()`. So focus lands on the name field, not the dialog
-  // container, in a spec-defined way rather than by luck.
+  // Initial focus: `showModal()`'s focusing steps honor a descendant's
+  // `autofocus` (the form dialogs' name input), which is already committed to
+  // the DOM before this post-commit effect runs. So focus lands on the name
+  // field in a spec-defined way, not by luck.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -57,9 +51,8 @@ export default function Dialog({ open, onClose, title, children }: DialogProps) 
     }
   }, [open]);
 
-  // When the platform closes the dialog (Escape, or a programmatic close),
-  // notify the parent so its `open` state follows. Guards against calling
-  // `onClose` when the parent already set `open` to false.
+  // When the platform closes the dialog (Escape/programmatic), notify the parent
+  // so its `open` follows. Guarded against firing when `open` is already false.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -70,9 +63,9 @@ export default function Dialog({ open, onClose, title, children }: DialogProps) 
     return () => dialog.removeEventListener("close", onNativeClose);
   }, [open, onClose]);
 
-  // A click whose target is the <dialog> itself is a backdrop click (the
-  // backdrop is a pseudo-element of the dialog under `showModal()`); a click on
-  // the inner content is not. So this closes on the backdrop only.
+  // A click targeting the <dialog> itself is a backdrop click (the backdrop is a
+  // pseudo-element under `showModal()`); a click on inner content is not. So
+  // this closes on the backdrop only.
   const onDialogClick = (event: React.MouseEvent<HTMLDialogElement>) => {
     if (event.target === dialogRef.current) onClose();
   };
@@ -82,10 +75,13 @@ export default function Dialog({ open, onClose, title, children }: DialogProps) 
       ref={dialogRef}
       onClick={onDialogClick}
       aria-labelledby={titleId}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl bg-background p-0 text-foreground shadow-xl backdrop:bg-foreground/40"
+      // `backdrop:bg-black/50`: a fixed dark scrim, not `--foreground`-tinted —
+      // in dark mode foreground is near-white, so a foreground wash would lighten
+      // the page instead of dimming it (matches the drawer backdrop).
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl bg-background p-0 text-foreground shadow-xl backdrop:bg-black/50"
     >
       {/* Inner wrapper: clicks here must NOT close (only backdrop clicks do),
-          which holds because this element is not the <dialog> itself. */}
+          which holds because this isn't the <dialog> itself. */}
       <div className="flex max-h-[85vh] flex-col">
         <div className="flex items-center justify-between gap-3 border-b border-foreground/[.08] px-6 py-4">
           <h2

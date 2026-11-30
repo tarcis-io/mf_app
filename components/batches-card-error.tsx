@@ -1,10 +1,8 @@
 /**
- * The body shown when a batches card can't load its data — a missing session id
- * or a failed `mf_service` call (see `loadUserBatches` in `@/lib/user-batches`).
- * Shared by the home `BatchesCard` and the `/batches` `BatchesListCard`, which
- * render the identical fallback: a quiet, muted line inside the card shell (the
- * card title + any header actions stay, so only the body degrades). Kept in one
- * place so the wording and styling can't drift between the two cards.
+ * The body shown when a batches card can't load its data (see `loadUserBatches`).
+ * Shared by the home `BatchesCard` and the `/batches` `BatchesListCard` so the
+ * wording can't drift: a quiet muted line inside the card shell (title + header
+ * actions stay, so only the body degrades).
  */
 export default function BatchesCardError() {
   return (

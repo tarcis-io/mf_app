@@ -7,10 +7,9 @@ import LoggedInTemplate from "@/components/templates/logged-in-template";
 export default function Home() {
   return (
     <LoggedInTemplate
-      // The title is a personalized greeting read from the session, so stream it
-      // in behind its own Suspense boundary (like the header's user label) to
-      // keep the static shell prerenderable under PPR. `showUserLabel={false}`
-      // drops the redundant name on the right — the greeting already shows it.
+      // The title is a session-read greeting, so stream it behind its own
+      // Suspense boundary to keep the static shell prerenderable under PPR.
+      // `showUserLabel={false}` drops the redundant name — the greeting shows it.
       title={
         <Suspense fallback={<GreetingFallback />}>
           <GreetingTitle />
@@ -18,9 +17,8 @@ export default function Home() {
       }
       showUserLabel={false}
     >
-      {/* The card fetches per-user, uncached data, so it's wrapped in Suspense
-          to keep the rest of the home page prerenderable under PPR (same
-          pattern as the title and the header's user label). */}
+      {/* Per-user, uncached fetch, so wrap in Suspense to keep the rest of the
+          page prerenderable under PPR. */}
       <Suspense fallback={<BatchesCardFallback />}>
         <BatchesCard />
       </Suspense>
@@ -29,13 +27,10 @@ export default function Home() {
 }
 
 /**
- * The header greeting: "Hello, {name}", where the name is the signed-in user's
- * name, falling back to their email (the same resolution as the header's
- * `UserLabel`). A Server Component reading the session; isolated so `auth()` is
- * the only thing inside the title's Suspense boundary. If the user somehow has
- * neither a name nor an email, falls back to a plain "Home" so the header never
- * reads "Hello, ". Exported for direct unit testing (its resolved output can't
- * be asserted through the page's Suspense boundary in jsdom).
+ * The header greeting "Hello, {name}" (name falls back to email, then to a plain
+ * "Home" so it never reads "Hello, "). A Server Component reading the session,
+ * isolated so `auth()` is the only thing in the title's Suspense boundary.
+ * Exported for direct unit testing (can't be asserted through the boundary in jsdom).
  */
 export async function GreetingTitle() {
   const session = await auth();
@@ -43,10 +38,7 @@ export async function GreetingTitle() {
   return <>{name ? `Hello, ${name}` : "Home"}</>;
 }
 
-/**
- * Placeholder shown while the session resolves, matching the title's footprint
- * so the header doesn't shift when the greeting streams in.
- */
+/** Placeholder matching the title's footprint so the header doesn't shift when the greeting streams in. */
 function GreetingFallback() {
   return (
     <span
@@ -56,10 +48,7 @@ function GreetingFallback() {
   );
 }
 
-/**
- * Placeholder matching the card's footprint while the batch data streams in, so
- * the layout doesn't jump when it resolves.
- */
+/** Placeholder matching the card's footprint so the layout doesn't jump when the data streams in. */
 function BatchesCardFallback() {
   return (
     <div

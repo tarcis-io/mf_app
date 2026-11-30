@@ -13,10 +13,9 @@ import {
 import { BATCH_FILE_FIELDS, type BatchFileKey } from "@/lib/mf-service";
 
 /**
- * Friendly labels for the file inputs, keyed by {@link BatchFileKey}. The field
- * names in `BATCH_FILE_FIELDS` are the wire contract (technical); these are what
- * the user reads. Exhaustive by type, so a new required file won't compile until
- * it's labelled.
+ * User-facing labels for the file inputs, keyed by {@link BatchFileKey} (the
+ * `BATCH_FILE_FIELDS` names are the technical wire contract). Exhaustive by
+ * type, so a new required file won't compile until it's labelled.
  */
 const FILE_LABELS: Record<BatchFileKey, string> = {
   mzmine_annotations: "Annotations",
@@ -40,19 +39,15 @@ function hasExpectedExtension(filename: string, accept: string): boolean {
 /**
  * The "New batch" trigger button plus the modal dialog that creates a batch.
  *
- * A Client Component: it owns the open state, the form state, and client-side
- * validation. The modal shell (native `<dialog>`, backdrop-click / Escape to
- * close) comes from the shared `Dialog`; the actual upload runs server-side via
- * `createBatchAction`, so the `mf_service` URL and the per-user header never
- * reach the browser.
+ * A Client Component owning the open/form state and client-side validation. The
+ * modal shell comes from the shared `Dialog`; the upload runs server-side via
+ * `createBatchAction`, so the `mf_service` URL and per-user header stay off the
+ * browser.
  *
- * Fields — a required Name plus the five required files grouped into an MZmine
- * card (3) and a GNPS card (2) — are all mandatory, and each file must carry its
- * expected extension before the form can submit. Server errors (a duplicate
- * name, a rejected upload, a network failure) surface in a single banner at the
- * top; on success the dialog closes and the list revalidates so the new
- * `creating` batch appears. The form is mounted only while open (keyed on each
- * open), so it always starts blank.
+ * All fields are required — a Name plus five files (3 MZmine, 2 GNPS) — and each
+ * file must carry its expected extension before the form submits. Server errors
+ * surface in a single banner; on success the dialog closes and the list
+ * revalidates. The form is mounted only while open, so it always starts blank.
  */
 export default function NewBatchDialog() {
   const [open, setOpen] = useState(false);
@@ -72,9 +67,8 @@ export default function NewBatchDialog() {
       </button>
 
       <Dialog open={open} onClose={close} title="New batch">
-        {/* Mounted only while open, so the form (its name + the un-clearable
-            file inputs) is created fresh on each open and discarded on close —
-            no stale values carry over between opens. */}
+        {/* Mounted only while open, so the form (including the un-clearable file
+            inputs) starts fresh each open — no stale values carry over. */}
         {open ? <NewBatchForm onDone={close} /> : null}
       </Dialog>
     </>
@@ -87,11 +81,10 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  // Set when the server rejects the name as already taken (409), so the name
-  // field can be marked invalid and focused. Cleared on any edit to the name.
+  // Set when the server rejects the name as taken (409), to mark it invalid and
+  // focus it; cleared on edit.
   const [nameInvalid, setNameInvalid] = useState(false);
-  // Mirrors which files are chosen + valid, to drive the submit button's
-  // enabled state and the per-field hint. Keyed by BatchFileKey.
+  // Which files are chosen + valid, driving the submit button and per-field hint.
   const [fileState, setFileState] = useState<
     Partial<Record<BatchFileKey, { name: string; valid: boolean }>>
   >({});
@@ -117,8 +110,8 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
     [],
   );
 
-  // Submittable only when the name is non-empty and every required file is both
-  // chosen and has a valid extension.
+  // Submittable only when the name is non-empty and every required file is
+  // chosen with a valid extension.
   const allFilesValid = BATCH_FILE_FIELDS.every(
     (f) => fileState[f.key]?.valid === true,
   );
@@ -135,8 +128,7 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
           onDone();
         } else {
           setError(result.error);
-          // A duplicate name is a field-level problem: mark the name invalid
-          // and move focus to it so the user can fix the one thing that's wrong.
+          // A duplicate name is field-level: flag the name and focus it.
           if (result.duplicate) {
             setNameInvalid(true);
             nameRef.current?.focus();
@@ -151,9 +143,8 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
     <form
       ref={formRef}
       onSubmit={onSubmit}
-      // The banner is a form-level error (a duplicate name, a missing file, or a
-      // network failure), so associate it with the form rather than any single
-      // field. It also carries role="alert", which announces it on appearance.
+      // Form-level error, so associate the banner with the form, not a single
+      // field. (It also carries role="alert", announcing it on appearance.)
       aria-describedby={error ? errorId : undefined}
       className="flex min-h-0 flex-col"
     >
@@ -222,8 +213,7 @@ function NameField({
         name="name"
         type="text"
         required
-        // Focus the first field on open, matching the edit dialog. The form is
-        // mounted fresh on each open (see NewBatchDialog), so this fires every time.
+        // Focus on open; the form mounts fresh each open, so this fires every time.
         autoFocus
         aria-invalid={invalid || undefined}
         value={value}
@@ -257,10 +247,9 @@ function FileCard({
 }
 
 /**
- * One required file input: a label, the native file picker (accept hint set to
- * the expected extension), and a line showing a wrong-extension warning. The
- * input is `required` and carries the mf_service field name; the server renames
- * it to the expected filename on upload.
+ * One required file input: label, native picker, and a wrong-extension warning
+ * line. Carries the mf_service field name; the server renames it to the expected
+ * filename on upload.
  */
 function FileField({
   field,
@@ -290,9 +279,8 @@ function FileField({
         type="file"
         required
         accept={accept}
-        // When the chosen file has the wrong extension, mark the field invalid
-        // and tie it to the hint below so screen readers announce the problem
-        // (the hint is otherwise just adjacent red text).
+        // On a wrong extension, mark invalid and tie to the hint below so screen
+        // readers announce it (otherwise it's just adjacent red text).
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? hintId : undefined}
         onChange={(event) => onChange(event.target.files?.[0] ?? undefined)}

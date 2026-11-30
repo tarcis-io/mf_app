@@ -15,12 +15,11 @@ import { getServiceInfo, type ServiceInfo } from "@/lib/mf-service";
 export default function About() {
   return (
     <LoggedInTemplate title="About">
-      {/* Three stacked, full-width cards (same shell as the home Batches card):
-          the app itself, then the two backend components (mf_service and the
-          mf_engine it wraps), each with its version and repository. */}
+      {/* Three stacked cards: the app itself, then the two backend components
+          (mf_service and the mf_engine it wraps), each with version + repo. */}
       <div className="flex flex-col gap-6">
-        {/* The app: its own identity + links. The version is the app's own, from
-            package.json via app-info — no runtime fetch. */}
+        {/* The app's own identity + links. Version is from package.json via
+            app-info — no runtime fetch. */}
         <Card id="about-application" title="Application" icon={<LogoIcon />}>
           <dl className="flex flex-col gap-3 text-sm">
             <Row label="Name">
@@ -48,10 +47,9 @@ export default function About() {
           </dl>
         </Card>
 
-        {/* The two backend components. Their versions come from mf_service's
-            /version endpoint (per-request, uncached data), so both cards stream
-            in behind a single Suspense boundary from one fetch — keeping the
-            page prerenderable under PPR (same pattern as the home BatchesCard). */}
+        {/* The two backend components. Both versions come from one mf_service
+            /version fetch (per-request, uncached), so they stream in behind a
+            single Suspense boundary to keep the page prerenderable under PPR. */}
         <Suspense fallback={<ServiceCardsFallback />}>
           <ServiceCards />
         </Suspense>
@@ -61,26 +59,22 @@ export default function About() {
 }
 
 /**
- * The mf_service and mf_engine cards, fed by a single `GET /version` call to
- * mf_service (server-side via `@/lib/mf-service`, so `MF_SERVICE_URL` never
- * reaches the browser). On a failed/absent service call both versions show
- * "unavailable" rather than throwing, so a backend hiccup degrades just these
- * two cards and the Application card above still renders (mirrors `BatchesCard`).
- * Exported for direct unit testing (its resolved/failed output can't be asserted
- * through the page's Suspense boundary in jsdom).
+ * The mf_service and mf_engine cards, fed by one `GET /version` call (server-side,
+ * so `MF_SERVICE_URL` stays off the browser). On failure both versions show
+ * "unavailable" rather than throwing, so a backend hiccup degrades just these two
+ * cards. Exported for direct unit testing (can't be asserted through the boundary
+ * in jsdom).
  */
 export async function ServiceCards() {
-  // Only the fetch goes in the try/catch — JSX is constructed afterwards. A
-  // try/catch can't catch a child component's render-time errors (see the
-  // react-hooks/error-boundaries lint rule), and the fetch is the only thing
-  // that throws here. On failure `info` stays null → both cards show
-  // "unavailable", so a backend hiccup degrades just these two cards.
+  // Only the fetch is in the try/catch; JSX is built afterwards. A try/catch
+  // can't catch a child's render-time errors (react-hooks/error-boundaries), and
+  // the fetch is the only thing that throws. On failure `info` stays null → both
+  // cards show "unavailable".
   let info: ServiceInfo | null = null;
   try {
     info = await getServiceInfo();
   } catch (error) {
-    // Log server-side for diagnosability (status / DNS / missing URL); the null
-    // `info` drives the quiet "unavailable" fallback below.
+    // Log server-side for diagnosability; null `info` drives the fallback below.
     console.error("About: failed to load mf_service version", error);
   }
 
@@ -139,10 +133,7 @@ function ServiceCardsFallback() {
   );
 }
 
-/**
- * A backend component card (mf_service / mf_engine): a generic title + an icon,
- * with the component's name, version, and repository as rows.
- */
+/** A backend component card (mf_service / mf_engine): name, version, and repository as rows. */
 function ComponentCard({
   id,
   title,
@@ -171,10 +162,7 @@ function ComponentCard({
   );
 }
 
-/**
- * One `<dt>/<dd>` row in an info list: a muted label and its value, on one line
- * with the value right-aligned. For short values (name, version, a link).
- */
+/** One `<dt>/<dd>` info row: a muted label and a right-aligned value. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
@@ -217,12 +205,7 @@ function Unavailable() {
   return <span className="text-foreground/40">unavailable</span>;
 }
 
-/**
- * The app's brand mark, reused as the Application card's title icon (the "logo"
- * that means the application). Decorative — the title text beside it names the
- * card — so hidden from assistive tech. Rendered at the same 16px box as the
- * other cards' line icons.
- */
+/** The app's brand mark as the Application card's title icon. Decorative (the title names the card). */
 function LogoIcon() {
   return (
     <Image
@@ -236,11 +219,7 @@ function LogoIcon() {
   );
 }
 
-/**
- * Stacked-servers glyph for the backend component cards (mf_service, mf_engine).
- * Decorative line icon in the app's style; inherits `text-primary` via
- * `currentColor` from the heading.
- */
+/** Stacked-servers glyph for the backend component cards. Decorative; inherits `text-primary`. */
 function ServerIcon() {
   return (
     <svg

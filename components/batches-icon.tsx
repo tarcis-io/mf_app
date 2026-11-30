@@ -1,11 +1,8 @@
 /**
- * The "batches" glyph — stacked layers — used wherever batches are represented:
- * the navigation drawer's Batches link (see `AppShell`) and the home Batches
- * card title (see `BatchesCard`). Kept in one place so the two stay identical.
- *
- * Decorative by default (`aria-hidden`): it always sits beside a text label, so
- * the label carries the meaning. Size/color come from `className` (defaults to
- * the drawer's `h-5 w-5`); the stroke follows `currentColor`.
+ * The "batches" glyph (stacked layers), shared by the drawer's Batches link and
+ * the home card title so they stay identical. Decorative (`aria-hidden`) — it
+ * always sits beside a label. Size/color from `className` (default `h-5 w-5`);
+ * stroke follows `currentColor`.
  */
 export default function BatchesIcon({
   className = "h-5 w-5 shrink-0",

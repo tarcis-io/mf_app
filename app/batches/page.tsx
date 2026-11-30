@@ -6,9 +6,8 @@ import LoggedInTemplate from "@/components/templates/logged-in-template";
 export default function Batches() {
   return (
     <LoggedInTemplate title="Batches">
-      {/* The card fetches per-user, uncached data, so it's wrapped in Suspense
-          to keep the rest of the page prerenderable under PPR (same pattern as
-          the home page's BatchesCard). */}
+      {/* Per-user, uncached fetch, so wrap in Suspense to keep the rest of the
+          page prerenderable under PPR. */}
       <Suspense fallback={<BatchesListCardFallback />}>
         <BatchesListCard />
       </Suspense>
@@ -16,10 +15,7 @@ export default function Batches() {
   );
 }
 
-/**
- * Placeholder matching the card's footprint while the batch list streams in, so
- * the layout doesn't jump when it resolves.
- */
+/** Placeholder matching the card's footprint so the layout doesn't jump when the list streams in. */
 function BatchesListCardFallback() {
   return (
     <div

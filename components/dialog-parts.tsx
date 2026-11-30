@@ -3,22 +3,13 @@
 import { type ReactNode } from "react";
 
 /**
- * Presentational building blocks shared by the three batch dialogs (new / edit /
- * delete), so their footer, buttons, and error banner stay visually and
- * behaviourally identical instead of being copy-pasted into each. These own
- * markup and styling only — no form state, no data fetching — so each dialog
- * keeps its own logic and just composes these for the chrome.
- *
- * Paired with the shared `Dialog` shell (`@/components/dialog`): `Dialog`
- * provides the modal element, header, and backdrop/Escape behaviour; these
- * provide the body-level controls the dialogs were otherwise duplicating.
+ * Presentational building blocks (footer, buttons, error banner) shared by the
+ * three batch dialogs so they stay identical. Markup and styling only — no form
+ * state, no data fetching. Paired with the shared `Dialog` shell, which provides
+ * the modal element, header, and backdrop/Escape behaviour.
  */
 
-/**
- * The actions row pinned to the bottom of a dialog: a top border and
- * right-aligned buttons with consistent spacing. Children are the buttons
- * (typically a {@link SecondaryButton} plus a primary/{@link DangerButton}).
- */
+/** The actions row pinned to a dialog's bottom: top border, right-aligned buttons. */
 export function DialogFooter({ children }: { children: ReactNode }) {
   return (
     <div className="flex justify-end gap-3 border-t border-foreground/[.08] px-6 py-4">
@@ -28,10 +19,9 @@ export function DialogFooter({ children }: { children: ReactNode }) {
 }
 
 /**
- * The secondary/"Cancel" action every dialog has: a bordered, low-emphasis
- * button. Always `type="button"` (it never submits a form — the dialogs drive
- * submission from the primary button / form submit), and disabled while a
- * request is in flight so the dialog can't be dismissed out from under it.
+ * The secondary/"Cancel" action: a bordered, low-emphasis button. Always
+ * `type="button"` (never submits), and disabled while a request is in flight so
+ * the dialog can't be dismissed out from under it.
  */
 export function SecondaryButton({
   onClick,
@@ -55,10 +45,9 @@ export function SecondaryButton({
 }
 
 /**
- * The primary (affirmative) action, styled in the brand colour. Used by the
- * new/edit dialogs as the form's submit button, so it defaults to
- * `type="submit"`; callers that trigger an action imperatively can pass
- * `type="button"`.
+ * The primary (affirmative) action in the brand colour. Defaults to
+ * `type="submit"` (the new/edit dialogs use it as the form submit); pass
+ * `type="button"` to trigger an action imperatively.
  */
 export function PrimaryButton({
   type = "submit",
@@ -84,9 +73,8 @@ export function PrimaryButton({
 }
 
 /**
- * The destructive action (e.g. confirm delete), styled in the danger colour.
- * Triggered imperatively rather than via form submit, so it's `type="button"`
- * and takes an `onClick`.
+ * The destructive action (e.g. confirm delete) in the danger colour. Triggered
+ * imperatively, so `type="button"` with an `onClick`.
  */
 export function DangerButton({
   onClick,
@@ -110,10 +98,10 @@ export function DangerButton({
 }
 
 /**
- * The inline error banner shown at the top of a dialog body on a failed action.
- * Carries `role="alert"` so assistive tech announces it when it appears. An
- * optional `id` lets a form/field associate it via `aria-describedby` (the
- * new/edit dialogs do this; the delete dialog has no field to tie it to).
+ * The inline error banner at the top of a dialog body on a failed action.
+ * Carries `role="alert"` so it's announced on appearance. The optional `id` lets
+ * a form/field associate it via `aria-describedby` (new/edit dialogs do; delete
+ * has no field to tie it to).
  */
 export function ErrorBanner({
   id,

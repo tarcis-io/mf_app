@@ -29,15 +29,13 @@ interface EditBatchDialogProps {
 }
 
 /**
- * Dialog to rename a batch — the only editable field is the name. Controlled by
- * the list (which owns `open` and the target `batch`). The modal shell comes
- * from the shared `Dialog`; the rename runs server-side via `renameBatchAction`
- * (so `X-User-Id` stays off the client).
+ * Dialog to rename a batch (name is the only editable field). Controlled by the
+ * list (which owns `open` and the target `batch`); the rename runs server-side
+ * via `renameBatchAction` (so `X-User-Id` stays off the client).
  *
- * The name is prefilled and required; a duplicate name (or any other failure)
- * surfaces in a single banner and the dialog stays open so the user can adjust.
- * On success it closes and the list revalidates. The form is keyed on the batch
- * id so switching which row is edited resets the field.
+ * The name is prefilled and required; a failure surfaces in a banner and keeps
+ * the dialog open, success closes it and revalidates the list. Keyed on the
+ * batch id so switching which row is edited resets the field.
  */
 export default function EditBatchDialog({
   batch,
@@ -79,8 +77,8 @@ function EditBatchForm({
   const errorId = useId();
 
   const trimmed = name.trim();
-  // Submittable when there's a non-empty name that actually differs from the
-  // current one (renaming to the same value is a no-op worth preventing).
+  // Submittable when the name is non-empty and differs from the current one
+  // (renaming to the same value is a no-op).
   const canSubmit = trimmed !== "" && trimmed !== batch.name && !isPending;
 
   const onSubmit = useCallback(
@@ -94,8 +92,7 @@ function EditBatchForm({
           onDone();
         } else {
           setError(result.error);
-          // A duplicate name is a field-level problem: flag the name field and
-          // focus it so the user can correct just that.
+          // A duplicate name is field-level: flag the name and focus it.
           if (result.duplicate) {
             setNameInvalid(true);
             nameRef.current?.focus();
@@ -126,9 +123,8 @@ function EditBatchForm({
             required
             autoFocus
             value={name}
-            // Associate the field with the error banner when one is shown, so
-            // assistive tech ties the message to this input (the banner also has
-            // role="alert", which announces it on appearance).
+            // Tie the banner to this field when shown (it also has role="alert",
+            // announcing it on appearance).
             aria-describedby={error ? errorId : undefined}
             aria-invalid={nameInvalid || undefined}
             onChange={(event) => {

@@ -1,54 +1,33 @@
 /**
- * Server-side client for `mf_service`, the FastAPI backend this app calls for
- * batch data. See the `mf_service` README for the full API contract.
+ * Server-side client for `mf_service`, the FastAPI batch backend (see its README
+ * for the full API contract). Server-only — it reads `MF_SERVICE_URL` and sends
+ * the per-user header, so importing it into a Client Component would leak both
+ * to the browser. `mf_service` has no counts endpoint, so callers derive totals
+ * from `listBatches` + `summarizeBatches`.
  *
- * This module is used only from Server Components / server code: it reads the
- * `MF_SERVICE_URL` environment variable and sends the caller's identity in a
- * request header. Do not import it into a Client Component — the base URL and
- * the per-user header must never be exposed to the browser. Callers today are
- * the home and `/batches` pages (Server Components) and the batch Server Actions
- * in `app/batches/actions.ts`; the About page also calls `getServiceInfo`.
+ * Auth carries two independent identities (see {@link authHeaders}): `X-User-Id`
+ * identifies the end user to mf_service's logic, while a Google-signed OIDC token
+ * authenticates *this service* to Cloud Run. The OIDC token is minted from the
+ * metadata server in production only; local dev talks to an unauthenticated
+ * mf_service, so no Google credentials are needed.
  *
- * `mf_service` has no aggregate/stats endpoint, so callers that need counts
- * fetch the user's batches with `listBatches` and reduce them with
- * `summarizeBatches`.
- *
- * Service-to-service authentication: in production every request also carries a
- * Google-signed OIDC ID token in the `Authorization: Bearer` header (see
- * {@link authHeaders}), so `mf_service` can be deployed on Cloud Run with
- * authentication required and only accept calls from this app's service
- * account. This is a separate concern from the per-user `X-User-Id` header:
- * the ID token authenticates *the mf_app service* to Cloud Run's front end,
- * while `X-User-Id` identifies *the end user* to mf_service's own logic. Token
- * minting is skipped outside production (local dev talks to an unauthenticated
- * mf_service), so no Google credentials are needed to run locally. The token is
- * fetched directly from the Cloud Run metadata server (no external dependency);
- * see {@link authHeaders}.
- *
- * Conventions shared by every call below (stated once here, not repeated per
- * function):
- *   - `X-User-Id` carries the caller's Google account id (the OAuth `sub`,
- *     surfaced as `session.user.id`; see `@/auth`), which scopes each batch to
- *     its owner. Sent on all batch endpoints; omitted from `getServiceInfo`,
- *     which is service identity, not per-user. `mf_service` returns `422` if a
- *     batch call omits it.
- *   - Every call is uncached (`cache: "no-store"` — the data is live and
- *     per-user) and capped at {@link REQUEST_TIMEOUT_MS}, so a hung backend
- *     can't stall the render.
- *   - Each throws on a missing base URL, a timeout, or a non-2xx response; the
- *     caller catches that and renders its error/unavailable state. Specific
- *     status codes map to typed errors ({@link DuplicateBatchNameError},
- *     {@link BatchNotFoundError}) where noted.
- *   - These are server→server calls, so the browser CSP `connect-src` does not
- *     govern them.
+ * Conventions shared by every call (stated once here):
+ *   - `X-User-Id` is the caller's Google `sub` (`session.user.id`; see `@/auth`),
+ *     scoping each batch to its owner. Sent on batch endpoints; omitted from
+ *     `getServiceInfo`. mf_service returns `422` if a batch call omits it.
+ *   - Uncached (`cache: "no-store"`) and capped at {@link REQUEST_TIMEOUT_MS} so
+ *     a hung backend can't stall the render.
+ *   - Throws on missing base URL / timeout / non-2xx; callers render their error
+ *     state. Some statuses map to typed errors ({@link DuplicateBatchNameError},
+ *     {@link BatchNotFoundError}).
+ *   - Server→server, so the browser CSP `connect-src` doesn't govern them.
  */
 
 /**
- * The lifecycle states of a batch, from `mf_service`'s `BatchStatus` enum. The
- * order is the lifecycle order — first the upload phase (`creating` →
- * `created`), then the engine processing phase (`processing` → `processed`) —
- * with `error` (the shared terminal failure state) last. UI that lists every
- * status iterates this array, so the display order follows the lifecycle.
+ * Batch lifecycle states, from mf_service's `BatchStatus` enum, in lifecycle
+ * order: upload (`creating` → `created`), processing (`processing` →
+ * `processed`), then the terminal `error`. UI iterates this, so display order
+ * follows the lifecycle.
  */
 export const BATCH_STATUSES = [
   "creating",
@@ -81,13 +60,11 @@ export interface BatchSummary {
 }
 
 /**
- * Narrow an arbitrary parsed JSON value to a {@link Batch}. A real batch is an
- * object carrying at least the `id` and `status` the app reads; that's enough
- * to tell a genuine `BatchResponse` apart from a misconfigured proxy's HTML or
- * an unexpected payload. The `status` string is not constrained to a known
- * `BatchStatus` here — the service owns that enum, and `summarizeBatches`
- * already tolerates an unknown value — so this guards the response *shape*, not
- * the lifecycle vocabulary.
+ * Narrow a parsed JSON value to a {@link Batch} by shape — an object with the
+ * `id` and `status` the app reads — enough to tell a real `BatchResponse` from a
+ * misconfigured proxy's HTML. `status` isn't constrained to a known
+ * `BatchStatus` (the service owns that enum; `summarizeBatches` tolerates
+ * unknowns), so this guards shape, not vocabulary.
  */
 function isBatch(value: unknown): value is Batch {
   return (
@@ -99,11 +76,10 @@ function isBatch(value: unknown): value is Batch {
 }
 
 /**
- * Parse a single-batch response body and fail with a clear, diagnosable error
- * if it isn't a batch object. Shared by the endpoints that return one batch
- * ({@link createBatch}, {@link renameBatch}) so a 2xx with an unexpected body
- * (e.g. HTML from a misconfigured proxy) surfaces the same way the list/version
- * calls already handle it, rather than as a bare `SyntaxError` or a silent cast.
+ * Parse a single-batch response body, throwing a clear error if it isn't a batch
+ * object. Shared by {@link createBatch}/{@link renameBatch} so an unexpected 2xx
+ * body (e.g. proxy HTML) fails diagnosably rather than as a bare `SyntaxError`
+ * or a silent cast.
  */
 async function parseBatchResponse(
   response: Response,
@@ -117,11 +93,9 @@ async function parseBatchResponse(
 }
 
 /**
- * How long (ms) to wait for `mf_service` before aborting the request. Without a
- * cap, a hung backend would stall the Server Component render (and the home
- * page's Suspense boundary) until the platform's own timeout fires. On abort the
- * fetch rejects with a `TimeoutError`, which the caller (`BatchesCard`) treats
- * like any other failure and renders its error state.
+ * How long (ms) to wait for mf_service before aborting — without it a hung
+ * backend would stall the render until the platform's own timeout. On abort the
+ * fetch rejects with a `TimeoutError`, handled like any other failure.
  */
 const REQUEST_TIMEOUT_MS = 5000;
 
@@ -134,81 +108,55 @@ function baseUrl(): string {
         "Set it to the service base URL (see .env.example / DEPLOYMENT.md).",
     );
   }
-  // Trim any trailing slash(es) so `${base}/batches` never doubles up, even if
-  // the configured URL ends in more than one.
+  // Trim trailing slash(es) so `${base}/batches` never doubles up.
   return url.trim().replace(/\/+$/, "");
 }
 
-/**
- * Whether to authenticate calls to mf_service with a Google ID token. Gated on
- * production only, matching the rest of the app's `NODE_ENV` convention (the
- * Docker image sets `NODE_ENV=production`; see env.ts / the Dockerfile). Locally
- * mf_service is unauthenticated, so token minting is skipped and no Google
- * credentials are needed to run `pnpm dev`.
- */
+/** Gate token minting to production (the Docker image sets `NODE_ENV`; see env.ts). */
 function isProduction(): boolean {
   return process.env.NODE_ENV === "production";
 }
 
 /**
- * The GCE/Cloud Run metadata server endpoint that mints an OIDC ID token for the
- * instance's attached service account. `?audience=` sets the token's `aud`
- * claim; `format=full` includes the service-account email / project claims. The
- * request MUST carry the `Metadata-Flavor: Google` header — the server rejects
- * requests without it (an SSRF guard). Available only on Google compute
- * platforms; unreachable locally, which is why token minting is gated to
- * production. No SDK is used — a plain fetch keeps this dependency-free.
+ * Cloud Run metadata endpoint that mints an OIDC token for the attached service
+ * account. `?audience=` sets `aud`; `format=full` adds the SA email/project
+ * claims. The `Metadata-Flavor: Google` header is mandatory (an SSRF guard — the
+ * server rejects requests without it). Reachable only on Google compute, which
+ * is why minting is prod-only; a plain fetch keeps this dependency-free.
  */
 const METADATA_IDENTITY_URL =
   "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity";
 const METADATA_HEADER = { "Metadata-Flavor": "Google" } as const;
 
-/**
- * Refresh an ID token this many ms before it actually expires, so a token that's
- * about to lapse isn't handed to a request that then races the clock. ID tokens
- * are valid ~1h; a 5-minute skew is comfortably safe.
- */
+/** Refresh this long before a token's real `exp` so it never races the clock (~1h tokens). */
 const TOKEN_REFRESH_SKEW_MS = 5 * 60 * 1000;
 
-/**
- * Fallback lifetime used only when a token's `exp` claim can't be parsed. The
- * token is almost certainly valid for ~1h, but without a trustworthy `exp` we
- * cache it conservatively and re-fetch sooner.
- */
+/** Conservative cache lifetime used only when a token's `exp` can't be parsed. */
 const TOKEN_FALLBACK_TTL_MS = 10 * 60 * 1000;
 
-/** A cached token and the epoch-ms moment it should be considered stale at. */
+/** A cached token and the epoch-ms moment it should be refreshed at. */
 interface CachedToken {
   token: string;
-  /** When to refresh — the real `exp` minus {@link TOKEN_REFRESH_SKEW_MS}. */
+  /** The real `exp` minus {@link TOKEN_REFRESH_SKEW_MS}. */
   refreshAt: number;
 }
 
-/**
- * Per-audience token cache. The metadata server would serve a fresh token on
- * every call, but that's a network round-trip per request; we hold the token
- * until shortly before it expires. Keyed by audience (one entry in practice —
- * the mf_service base URL — but correct if that ever varies).
- */
+/** Per-audience token cache, so we don't hit the metadata server every request. */
 const tokenCache = new Map<string, CachedToken>();
 
-/**
- * In-flight fetches, keyed by audience, so concurrent cache misses share a
- * single metadata request instead of stampeding the server.
- */
+/** In-flight fetches per audience, so concurrent misses share one request. */
 const inFlight = new Map<string, Promise<string>>();
 
 /**
- * Read the `exp` (seconds since epoch) from a JWT without verifying it — we
- * trust it because it came straight from the metadata server; we only need to
- * know when to refresh. Returns the refresh deadline in epoch ms, or `null` if
- * the token isn't a parseable JWT with a numeric `exp`.
+ * Read a JWT's `exp` (unverified — it came straight from the metadata server) to
+ * compute the refresh deadline in epoch ms, or `null` if it isn't a parseable
+ * JWT with a numeric `exp`.
  */
 function refreshDeadlineFromToken(token: string): number | null {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   try {
-    // Base64url → JSON. `atob` handles the decoding; restore url-safe chars.
+    // Base64url → JSON (restore url-safe chars for `atob`).
     const payloadJson = atob(parts[1]!.replace(/-/g, "+").replace(/_/g, "/"));
     const payload: unknown = JSON.parse(payloadJson);
     const exp =
@@ -225,9 +173,8 @@ function refreshDeadlineFromToken(token: string): number | null {
 }
 
 /**
- * Fetch a fresh ID token for `audience` from the metadata server. Capped at
- * `REQUEST_TIMEOUT_MS` like the service calls, so a wedged metadata server can't
- * hang the render. Throws on a non-2xx response or an empty body.
+ * Fetch a fresh ID token for `audience` from the metadata server, capped at
+ * `REQUEST_TIMEOUT_MS`. Throws on a non-2xx response or an empty body.
  */
 async function fetchIdTokenFromMetadata(audience: string): Promise<string> {
   const url = `${METADATA_IDENTITY_URL}?audience=${encodeURIComponent(
@@ -283,22 +230,13 @@ async function getIdToken(audience: string): Promise<string> {
 }
 
 /**
- * Build the auth headers for a call to mf_service.
+ * Auth headers for an mf_service call. Outside production: `{}` (local
+ * mf_service is unauthenticated). In production: a Bearer header with a
+ * Google-signed OIDC token for `audience` (the base URL Cloud Run validates).
+ * Fails loudly if the token can't be obtained — better than sending a request
+ * Cloud Run would 401 anyway — with the error wrapped for diagnosability.
  *
- * Outside production: returns `{}` — no token, since local mf_service is
- * unauthenticated. In production: obtains a Google-signed OIDC ID token for
- * `audience` (the mf_service base URL — exactly what Cloud Run's front end
- * validates) from the metadata server and returns it as a Bearer `Authorization`
- * header.
- *
- * Fails loudly: if the token can't be obtained in production this rejects, so
- * the caller surfaces its error state rather than sending an unauthenticated
- * request that Cloud Run would reject with a 401/403 anyway. The thrown error is
- * wrapped with context so a misconfigured service account / metadata outage is
- * diagnosable in the logs.
- *
- * @param audience the OIDC audience for the token — pass the resolved mf_service
- *   base URL (see {@link baseUrl}).
+ * @param audience OIDC audience — the resolved mf_service base URL ({@link baseUrl}).
  */
 async function authHeaders(audience: string): Promise<Record<string, string>> {
   if (!isProduction()) return {};
@@ -342,22 +280,16 @@ export async function listBatches(userId: string): Promise<Batch[]> {
     );
   }
 
-  // A 2xx with a non-JSON or non-array body (e.g. a misconfigured proxy
-  // returning HTML) would otherwise surface as a confusing parse error, or let
-  // a non-array through to `summarizeBatches`. Fail with a clear message so the
-  // caller's error state is diagnosable.
+  // Guard the body shape so a 2xx that isn't a batch array (e.g. proxy HTML, or
+  // an error-envelope list) fails diagnosably instead of flowing through to
+  // `summarizeBatches` as if it were batches.
   const body: unknown = await response.json();
   if (!Array.isArray(body)) {
     throw new Error(
       `mf_service GET /batches returned a non-array body (got ${typeof body})`,
     );
   }
-
-  // Validate each element's shape too (not just that it's an array), matching
-  // the single-batch path (`parseBatchResponse`). A 2xx array of the wrong
-  // objects — e.g. an error envelope list — would otherwise flow through to
-  // `summarizeBatches`/the UI as if it were batches. Throw (rather than filter)
-  // so a malformed response is a diagnosable failure, not a silent under-count.
+  // Throw (not filter) on a wrong element so it's a failure, not a silent undercount.
   if (!body.every(isBatch)) {
     throw new Error(
       "mf_service GET /batches returned an array with a non-batch element",
@@ -368,22 +300,15 @@ export async function listBatches(userId: string): Promise<Batch[]> {
 }
 
 /**
- * The five files a new batch requires, in the exact shape `POST /batches`
- * expects (see the mf_service README). Each entry is one `multipart/form-data`
- * part:
- *   - `key`      — a stable identifier this app uses internally (form inputs,
- *                  the `createBatch` argument, tests). Not sent to the service.
- *   - `field`    — the multipart field name mf_service reads. Must match exactly.
- *   - `filename` — the filename mf_service stores the part under. The batch's
- *                  files are keyed by this name, so the upload MUST use it and
- *                  NOT the user's original filename (which is arbitrary).
- *   - `group`    — which tool the file comes from, for grouping in the UI.
- *   - `accept`   — the expected extension, used as the file picker hint and for
- *                  client-side validation.
- *
- * This is the single source of truth for the required-file contract: the new-
- * batch dialog renders one input per entry, and `createBatch` builds the body
- * from it, so the two can't drift from each other or from the service.
+ * The five files a new batch requires (one `multipart/form-data` part each) —
+ * the single source of truth for the upload contract: the new-batch dialog
+ * renders one input per entry and `createBatch` builds the body from it.
+ *   - `key`      — internal id (form state, `createBatch` arg, tests); not sent.
+ *   - `field`    — the multipart field name mf_service reads (must match exactly).
+ *   - `filename` — the name mf_service stores the part under; the upload MUST use
+ *                  this, NOT the user's arbitrary original filename.
+ *   - `group`    — source tool, for grouping the inputs in the UI.
+ *   - `accept`   — expected extension (picker hint + client validation).
  */
 export const BATCH_FILE_FIELDS = [
   {
@@ -430,10 +355,9 @@ export type BatchFileKey = (typeof BATCH_FILE_FIELDS)[number]["key"];
 export type BatchFiles = Record<BatchFileKey, File>;
 
 /**
- * Thrown by {@link createBatch} when mf_service rejects the name as already
- * taken (HTTP `409`). A distinct type so callers can surface a specific "name
- * already exists" message on the name field rather than a generic failure,
- * without string-matching the message. Names are unique per user.
+ * Thrown by {@link createBatch}/{@link renameBatch} on a `409` (name taken,
+ * unique per user). A distinct type so callers can flag the name field
+ * specifically without string-matching the message.
  */
 export class DuplicateBatchNameError extends Error {
   constructor(name: string) {
@@ -443,17 +367,13 @@ export class DuplicateBatchNameError extends Error {
 }
 
 /**
- * Create a batch and upload its five files via `POST {MF_SERVICE_URL}/batches`
- * (`multipart/form-data`). Returns the created `Batch`, which starts at status
- * `creating`; mf_service stores the files in a background task and advances it
- * to `created` (poll `GET /batches/{id}` to observe). Throws
- * {@link DuplicateBatchNameError} on `409` (name taken). (See the shared call
- * conventions at the top of this module.)
- *
- * Every file is sent under its mf_service field name and, critically, RENAMED to
- * the expected upload filename from {@link BATCH_FILE_FIELDS} — the user's
- * original filenames are ignored, because the service keys stored files by these
- * fixed names.
+ * Create a batch and upload its five files via `POST /batches`
+ * (`multipart/form-data`). Returns the created `Batch` at status `creating`
+ * (mf_service advances it to `created` in the background). Throws
+ * {@link DuplicateBatchNameError} on `409`. Each file is sent under its
+ * mf_service field name and RENAMED to the {@link BATCH_FILE_FIELDS} filename —
+ * the service keys stored files by these fixed names, not the user's. (See the
+ * module's shared call conventions.)
  */
 export async function createBatch(
   userId: string,
@@ -476,8 +396,8 @@ export async function createBatch(
       ...auth,
       "X-User-Id": userId,
       Accept: "application/json",
-      // NOTE: do not set Content-Type — the runtime sets it to
-      // `multipart/form-data` with the correct boundary from the FormData body.
+      // Do NOT set Content-Type — the runtime derives multipart/form-data with
+      // the correct boundary from the FormData body.
     },
     body: form,
     cache: "no-store",
@@ -498,11 +418,9 @@ export async function createBatch(
 }
 
 /**
- * Thrown by {@link renameBatch} / {@link deleteBatch} when mf_service reports
- * the batch doesn't exist for this user (HTTP `404` — absent, or owned by
- * someone else, which reads as absent). A distinct type so callers can tell
- * "already gone" apart from a transient failure (e.g. offer to refresh the list
- * rather than ask the user to retry).
+ * Thrown by {@link renameBatch}/{@link deleteBatch} on a `404` — the batch is
+ * absent or owned by someone else (reads as absent). A distinct type so callers
+ * can tell "already gone" from a transient failure.
  */
 export class BatchNotFoundError extends Error {
   constructor(id: string) {
@@ -512,12 +430,10 @@ export class BatchNotFoundError extends Error {
 }
 
 /**
- * Rename a batch via `PATCH {MF_SERVICE_URL}/batches/{id}` with a JSON
- * `{ name }` body. Returns the updated `Batch`; the name is the only mutable
- * field. The id is scoped to the user, so another user's batch reads as `404`.
- * Throws {@link DuplicateBatchNameError} on `409` (new name taken) and
- * {@link BatchNotFoundError} on `404`. (See the shared call conventions at the
- * top of this module.)
+ * Rename a batch via `PATCH /batches/{id}` with a JSON `{ name }` body (name is
+ * the only mutable field). Returns the updated `Batch`. Throws
+ * {@link DuplicateBatchNameError} on `409` and {@link BatchNotFoundError} on
+ * `404`. (See the module's shared call conventions.)
  */
 export async function renameBatch(
   userId: string,
@@ -555,10 +471,9 @@ export async function renameBatch(
 }
 
 /**
- * Delete a batch via `DELETE {MF_SERVICE_URL}/batches/{id}`. Resolves on success
- * (mf_service replies `200`/`204`, which may carry no body, so nothing is parsed
- * or returned). Throws {@link BatchNotFoundError} on `404` (absent or another
- * user's). (See the shared call conventions at the top of this module.)
+ * Delete a batch via `DELETE /batches/{id}`. Resolves on success (a `200`/`204`
+ * that may carry no body, so nothing is returned). Throws
+ * {@link BatchNotFoundError} on `404`. (See the module's shared call conventions.)
  */
 export async function deleteBatch(userId: string, id: string): Promise<void> {
   const base = baseUrl();
@@ -585,10 +500,9 @@ export async function deleteBatch(userId: string, id: string): Promise<void> {
 }
 
 /**
- * The service identity returned by `GET /version` (mf_service's version
- * payload): the service's own name/description/version, plus the version of the
- * `mf_engine` it's running against. Shown on the About page. Only the fields the
- * app uses are typed.
+ * Service identity from `GET /version`: mf_service's own name/description/
+ * version plus the `mf_engine` version it runs. Shown on the About page; only
+ * the fields the app uses are typed.
  */
 export interface ServiceInfo {
   name: string;
@@ -598,10 +512,9 @@ export interface ServiceInfo {
 }
 
 /**
- * Fetch mf_service's identity and versions via `GET {MF_SERVICE_URL}/version`.
- * Not per-user, so it sends no `X-User-Id`. Additionally throws if the body is
- * missing the expected `version`/`engine_version` strings. (See the shared call
- * conventions at the top of this module.)
+ * Fetch mf_service's identity/versions via `GET /version`. Not per-user (no
+ * `X-User-Id`). Throws if the body lacks the `version`/`engine_version` strings.
+ * (See the module's shared call conventions.)
  */
 export async function getServiceInfo(): Promise<ServiceInfo> {
   const base = baseUrl();
@@ -621,10 +534,8 @@ export async function getServiceInfo(): Promise<ServiceInfo> {
     );
   }
 
-  // Guard the shape: a 2xx that isn't the expected object (e.g. a misconfigured
-  // proxy returning HTML, or an older service without these fields) would
-  // otherwise surface the wrong strings on the About card. Validate the two
-  // fields the UI actually renders as versions.
+  // Guard the shape so a 2xx that isn't the expected object (proxy HTML, or an
+  // older service) doesn't surface wrong strings on the About card.
   const body: unknown = await response.json();
   if (
     typeof body !== "object" ||
@@ -641,17 +552,11 @@ export async function getServiceInfo(): Promise<ServiceInfo> {
 }
 
 /**
- * Reduce a list of batches to a total and a per-status count. Every
- * `BatchStatus` is present in `counts` (zero when none), so callers can render
- * a stable set of rows without missing-key checks.
- *
- * `total` equals the sum of the per-status counts: a batch with an unexpected
- * status value from the service is ignored entirely — not bucketed *and* not
- * counted in the total — so the headline number always reconciles with the rows
- * beneath it (a "5 total" over rows summing to 4 would read as a bug). An
- * unknown status "shouldn't happen" unless the service adds a state the frontend
- * doesn't know yet; when it does, the fix is to add it to `BATCH_STATUSES`, not
- * to inflate the total with an uncategorizable batch.
+ * Reduce batches to a total and a per-status count. Every `BatchStatus` is a key
+ * of `counts` (zero when none), so callers render stable rows with no missing-key
+ * checks. A batch with an unknown status is ignored entirely — not bucketed nor
+ * counted — so `total` always reconciles with the rows (the fix for a new state
+ * is to add it to `BATCH_STATUSES`).
  */
 export function summarizeBatches(batches: Batch[]): BatchSummary {
   const counts = Object.fromEntries(
@@ -660,10 +565,8 @@ export function summarizeBatches(batches: Batch[]): BatchSummary {
 
   let total = 0;
   for (const batch of batches) {
-    // `Object.hasOwn`, not `in`: `in` walks the prototype chain, so a status of
-    // "toString"/"constructor"/etc. would pass the guard and corrupt `counts`
-    // with an inherited key. Own-property check keeps unexpected values truly
-    // ignored — not counted in `counts` nor in `total`, so the two reconcile.
+    // `Object.hasOwn`, not `in`: `in` walks the prototype chain, so a status like
+    // "toString" would pass and corrupt `counts` with an inherited key.
     if (Object.hasOwn(counts, batch.status)) {
       counts[batch.status] += 1;
       total += 1;

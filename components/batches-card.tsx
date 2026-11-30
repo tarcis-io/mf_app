@@ -8,20 +8,14 @@ import { BATCH_STATUSES, summarizeBatches } from "@/lib/mf-service";
 import { loadUserBatches } from "@/lib/user-batches";
 
 /**
- * Home-page card summarising the signed-in user's batches: the total, then a
- * per-status breakdown (all five states, including zeros), and a link to the
- * full Batches page.
+ * Home-page card summarising the user's batches: the total, a per-status
+ * breakdown (all five states, including zeros), and a link to the full page.
  *
- * A Server Component. It reads the session to get the user id (the Google
- * `sub`, sent to `mf_service` as `X-User-Id`) and fetches server-side via
- * `@/lib/mf-service`. `mf_service` has no counts endpoint, so the totals are
- * derived from the user's batch list.
- *
- * It renders its own error state (rather than throwing to `app/error.tsx`) when
- * the session lacks an id or the service call fails, so a backend hiccup
- * degrades just this card and leaves the rest of the home page working. Because
- * it fetches per-user, uncached data, the home page renders it inside a
- * `<Suspense>` boundary (see `app/page.tsx`) to stay prerenderable under PPR.
+ * A Server Component fetching via `loadUserBatches`. `mf_service` has no counts
+ * endpoint, so totals are derived from the batch list. On failure it renders its
+ * own error state (not throwing to `app/error.tsx`), so a backend hiccup degrades
+ * just this card. Fetches per-user, uncached data, so the page wraps it in
+ * `<Suspense>` for PPR.
  */
 export default async function BatchesCard() {
   return (
@@ -32,8 +26,7 @@ export default async function BatchesCard() {
       footer={
         <Link
           href="/batches"
-          // Full-width on mobile; shrinks to its content (fixed/intrinsic size,
-          // left-aligned in this text-left card) on lg+.
+          // Full-width on mobile; shrinks to its content on lg+.
           className="mt-6 flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-foreground/15 px-4 text-sm font-medium text-foreground/80 outline-none transition-colors hover:border-foreground/25 hover:bg-foreground/[.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none lg:inline-flex lg:w-auto"
         >
           View all batches
@@ -46,8 +39,7 @@ export default async function BatchesCard() {
   );
 }
 
-/** Fetch + render the body. Session read, fetch, and error handling live in the
- *  shared `loadUserBatches` helper; this just shapes the result into a summary. */
+/** Fetch + render the body; session read, fetch, and error handling live in `loadUserBatches`. */
 async function BatchesContent() {
   const result = await loadUserBatches("BatchesCard");
   if ("error" in result) {
@@ -74,8 +66,7 @@ async function BatchesContent() {
             className="flex items-center justify-between text-sm"
           >
             <dt className="flex items-center gap-2 text-foreground/60">
-              {/* Colored indicator for the status. Decorative — the label text
-                  beside it carries the meaning — so hidden from assistive tech. */}
+              {/* Status indicator — decorative (the label beside it carries the meaning). */}
               <span
                 className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: STATUS_COLORS[status] }}

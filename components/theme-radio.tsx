@@ -12,7 +12,7 @@ import {
 /** Server/initial snapshot: the choice is unknowable without localStorage. */
 const serverChoice = (): ThemeChoice => "system";
 
-/** The radio options, in display order. "System" is first — it's the default. */
+/** The radio options, in display order ("System" first — the default). */
 const OPTIONS: { value: ThemeChoice; label: string; hint: string }[] = [
   { value: "system", label: "System", hint: "Match your device" },
   { value: "light", label: "Light", hint: "Always light" },
@@ -20,18 +20,15 @@ const OPTIONS: { value: ThemeChoice; label: string; hint: string }[] = [
 ];
 
 /**
- * The theme selector for the Settings page: a radio group choosing between
- * System (follow the OS — the default), Light, and Dark. Selecting a theme
- * applies it to the whole app immediately (via `data-theme` on `<html>`) and
- * persists it; choosing System clears the saved preference. See `@/lib/theme`.
+ * The Settings theme selector: a radio group of System (follow the OS, default),
+ * Light, and Dark. Selecting applies to the whole app immediately (`data-theme`
+ * on `<html>`) and persists; System clears the saved preference. See `@/lib/theme`.
  *
- * Hydration: the server can't know the stored choice, so it renders "System"
- * (the `serverChoice` snapshot) on the server and the first client render, then
- * `useSyncExternalStore` swaps in the real stored choice — the store's own,
- * lint-clean way to read a client-only value without a mount effect. The store
- * also updates on changes from other tabs. The applied theme never flashes,
- * because the inline init script (see `app/layout.tsx`) has already set
- * `data-theme` before paint.
+ * Hydration: the server can't know the stored choice, so it renders "System" on
+ * the server and first client render, then `useSyncExternalStore` swaps in the
+ * real choice — a lint-clean client-only read without a mount effect, which also
+ * updates on cross-tab changes. The applied theme never flashes: the inline init
+ * script (`app/layout.tsx`) has already set `data-theme` before paint.
  */
 export default function ThemeRadio() {
   const choice = useSyncExternalStore(
@@ -42,8 +39,8 @@ export default function ThemeRadio() {
   const groupId = useId();
 
   const onSelect = (next: ThemeChoice) => {
-    // Persist + apply; the store notifies subscribers, so `choice` above
-    // re-reads and the selection updates. No local state needed.
+    // Persist + apply; the store notifies subscribers, so `choice` re-reads and
+    // the selection updates. No local state needed.
     applyThemeChoice(next);
   };
 

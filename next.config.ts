@@ -5,26 +5,15 @@ import type { NextConfig } from "next";
 // wrapper imports the compiled config too — a relative path resolves in both.
 import { buildContentSecurityPolicy } from "./lib/content-security-policy";
 
-/**
- * The Content-Security-Policy and the full rationale behind it live in
- * `@/lib/content-security-policy` — a dedicated module so the policy survives
- * Firebase App Hosting's deploy-time rewrite of this file (its generated wrapper
- * re-exports only the `default` config, dropping named exports) and so it stays
- * unit-testable (see `lib/content-security-policy.test.ts`). The CSP is static and emitted here,
- * at the framework layer, on every response — including prerendered / CDN-cached
- * pages that `proxy.ts` never runs on.
- *
- * `NODE_ENV` is `"development"` under `next dev` and `"production"` for
- * `next build`/`next start` (and the Docker image); `dev` adds `'unsafe-eval'`
- * to `script-src` only (React's dev build needs it).
- */
+// The CSP and its rationale live in `@/lib/content-security-policy` (see that
+// module). It's emitted here at the framework layer so it covers the
+// prerendered/CDN-cached pages `proxy.ts` never runs on. `dev` adds
+// `'unsafe-eval'` in development only.
 const isDev = process.env.NODE_ENV !== "production";
 
 const CONTENT_SECURITY_POLICY = buildContentSecurityPolicy(isDev);
 
-/**
- * Static security headers applied to every response (via `headers()` below).
- */
+/** Static security headers applied to every response (via `headers()` below). */
 const securityHeaders = [
   { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
   // Force HTTPS for two years, including subdomains, and allow preloading.
@@ -55,25 +44,20 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // Emit a self-contained production server under `.next/standalone/` (minimal
-  // server.js + only the node_modules actually used).
+  // Self-contained production server under `.next/standalone/`.
   output: "standalone",
-  // Don't advertise the framework (drops the `X-Powered-By: Next.js` header).
+  // Drop the `X-Powered-By: Next.js` header.
   poweredByHeader: false,
-  // The only images are local static SVGs (the logo), which the optimizer
-  // doesn't process anyway. Disabling it avoids invoking the on-the-fly
-  // optimizer at runtime (pairs with `sharp: false` in pnpm-workspace.yaml); add
-  // `remotePatterns` here if remote images are ever introduced.
+  // The only images are local SVGs the optimizer wouldn't process anyway;
+  // disabling it avoids the runtime optimizer (pairs with `sharp: false` in
+  // pnpm-workspace.yaml). Add `remotePatterns` if remote images are introduced.
   images: { unoptimized: true },
-  // Enable Cache Components (`use cache`, `cacheLife`/`cacheTag`, Partial
-  // Prerendering). Required for `partialPrefetching` below.
+  // Cache Components (`use cache`, Partial Prerendering); required for
+  // `partialPrefetching`.
   cacheComponents: true,
-  // `<Link prefetch>` prefetches only the static shell of a route, not its
-  // dynamic data.
+  // `<Link prefetch>` prefetches only a route's static shell, not its data.
   partialPrefetching: true,
-  // Apply the static security headers (including the CSP defined above) to
-  // every route. `proxy.ts` sets no headers — it only does auth
-  // route-protection.
+  // Apply the static security headers to every route. (`proxy.ts` sets none.)
   async headers() {
     return [
       {
@@ -82,14 +66,9 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // Strip `data-testid` attributes from the production build. The drawer
-  // backdrop carries the only `data-testid` in shipping markup — it's a
-  // decorative, role-less, text-less element, so it's the one spot the tests
-  // can't reach by role or text and must fall back to a test id; everything
-  // else is queried by role/text and needs no hook. This keeps that lone hook
-  // out of the shipped DOM. Applies to production builds only — dev and test
-  // keep them, so the test suite is unaffected. `true` removes the default
-  // `^data-testid$`.
+  // Strip `data-testid` from production builds (dev/test keep them). The drawer
+  // backdrop is the only such hook in shipping markup — a role-less element the
+  // tests can't reach otherwise; everything else is queried by role/text.
   compiler: {
     reactRemoveProperties: true,
   },
