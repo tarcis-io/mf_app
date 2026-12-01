@@ -15,6 +15,7 @@ import {
   createBatch,
   deleteBatch,
   DuplicateBatchNameError,
+  getBatch,
   getServiceInfo,
   listBatches,
   renameBatch,
@@ -210,6 +211,105 @@ describe("listBatches", () => {
 
     await expect(listBatches("user-123")).rejects.toThrow(/MF_SERVICE_URL/);
     // We never attempt the request without a base URL.
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("getBatch", () => {
+  beforeEach(() => {
+    vi.stubEnv("MF_SERVICE_URL", "https://mf-service.massflow.ai");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("GETs {MF_SERVICE_URL}/batches/{id} with the X-User-Id header, uncached", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(makeBatch()), { status: 200 }));
+
+    await getBatch("google-sub-123", "batch-1");
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://mf-service.massflow.ai/batches/batch-1");
+    expect(init?.method ?? "GET").toBe("GET");
+    expect(new Headers(init?.headers).get("X-User-Id")).toBe("google-sub-123");
+    expect(init?.cache).toBe("no-store");
+  });
+
+  it("url-encodes the batch id in the path", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(makeBatch()), { status: 200 }));
+
+    await getBatch("user-123", "a/b c");
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://mf-service.massflow.ai/batches/a%2Fb%20c",
+    );
+  });
+
+  it("returns the parsed batch on success", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(makeBatch({ name: "Spring run", status: "processed" })), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const batch = await getBatch("user-123", "batch-1");
+    expect(batch.name).toBe("Spring run");
+    expect(batch.status).toBe("processed");
+  });
+
+  it("throws BatchNotFoundError on 404 (absent or another user's batch)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("", { status: 404 }),
+    );
+    await expect(
+      getBatch("user-123", "missing"),
+    ).rejects.toBeInstanceOf(BatchNotFoundError);
+  });
+
+  it("throws a generic error on other non-2xx (not mislabelled as not-found)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("", { status: 500, statusText: "Internal Server Error" }),
+    );
+    const err = await getBatch("user-123", "batch-1").catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(BatchNotFoundError);
+    expect((err as Error).message).toMatch(/500/);
+  });
+
+  it("throws when a 2xx body isn't a batch object (shape guard)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<!doctype html><title>oops</title>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      }),
+    );
+    await expect(getBatch("user-123", "batch-1")).rejects.toThrow();
+  });
+
+  it("caps the request with a 5s abort signal like the other calls", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(makeBatch()), { status: 200 }));
+
+    await getBatch("user-123", "batch-1");
+
+    expect(timeoutSpy).toHaveBeenCalledWith(5000);
+    expect(fetchMock.mock.calls[0]![1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("throws when MF_SERVICE_URL is unset", async () => {
+    vi.stubEnv("MF_SERVICE_URL", undefined as unknown as string);
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    await expect(getBatch("user-123", "batch-1")).rejects.toThrow(/MF_SERVICE_URL/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

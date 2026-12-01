@@ -95,13 +95,15 @@ describe("createBatchAction", () => {
     }
   });
 
-  it("revalidates the batches page AND home on success", async () => {
+  it("revalidates the batches page, home, AND the detail route on success", async () => {
     await createBatchAction(makeFormData());
 
-    // Both views read the batch list: /batches directly, and / via the home
-    // BatchesCard total — so both must be revalidated or the home count goes stale.
+    // Every view that reads batch data must refresh: /batches (the list) and /
+    // (the home BatchesCard total), plus the dynamic detail route /batches/[id]
+    // so a rename shows there without a hard reload.
     expect(revalidatePath).toHaveBeenCalledWith("/batches");
     expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/batches/[id]", "page");
   });
 
   it("trims the submitted name before sending", async () => {

@@ -72,6 +72,38 @@ describe("BatchesList", () => {
     expect(within(row).getByText("15 Jan 2026")).toBeInTheDocument();
   });
 
+  it("links the row's name/date to the batch detail page", () => {
+    render(
+      <BatchesList batches={[makeItem({ id: "batch-7", name: "Alpha" })]} />,
+    );
+
+    const row = screen.getByRole("listitem");
+    const link = within(row).getByRole("link", { name: "View Alpha" });
+    expect(link).toHaveAttribute("href", "/batches/batch-7");
+    // The name lives inside the link (so clicking the name navigates).
+    expect(within(link).getByText("Alpha")).toBeInTheDocument();
+  });
+
+  it("keeps the edit/delete buttons OUTSIDE the detail link (independently clickable)", () => {
+    render(
+      <BatchesList batches={[makeItem({ id: "batch-7", name: "Alpha" })]} />,
+    );
+
+    const row = screen.getByRole("listitem");
+    const link = within(row).getByRole("link", { name: "View Alpha" });
+    const editButton = within(row).getByRole("button", { name: "Edit Alpha" });
+    const deleteButton = within(row).getByRole("button", { name: "Delete Alpha" });
+
+    // The actions must not be nested in the navigation link, or clicking them
+    // would also navigate (and nest interactive elements).
+    expect(link).not.toContainElement(editButton);
+    expect(link).not.toContainElement(deleteButton);
+
+    // And they still open their dialogs rather than navigate.
+    fireEvent.click(editButton);
+    expect(screen.getByRole("dialog", { name: "Edit batch" })).toBeInTheDocument();
+  });
+
   it("exposes the raw ISO timestamp as the <time> machine-readable value", () => {
     render(
       <BatchesList

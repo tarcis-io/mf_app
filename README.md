@@ -133,14 +133,15 @@ in `lib/mf-service.ts` and
 
 ## Pages
 
-| Path          | Description                                               | Access        |
-| ------------- | --------------------------------------------------------- | ------------- |
-| `/api/auth/*` | Auth.js OAuth endpoints (sign in/out, callback, session). | Public        |
-| `/login`      | Login page.                                               | Public        |
-| `/`           | Home page.                                                | Authenticated |
-| `/about`      | About page.                                               | Authenticated |
-| `/batches`    | Batches page.                                             | Authenticated |
-| `/settings`   | Settings page.                                            | Authenticated |
+| Path          | Description                                                   | Access        |
+| ------------- | ------------------------------------------------------------- | ------------- |
+| `/api/auth/*` | Auth.js OAuth endpoints (sign in/out, callback, session).     | Public        |
+| `/login`      | Login page.                                                   | Public        |
+| `/`           | Home page.                                                    | Authenticated |
+| `/about`      | About page.                                                   | Authenticated |
+| `/batches`    | Batches page.                                                 | Authenticated |
+| `/batches/<id>` | Batch detail page (name, id, status, created; edit/delete). | Authenticated |
+| `/settings`   | Settings page.                                                | Authenticated |
 
 All routes except `/login` require an authenticated session; unauthenticated
 requests are redirected to `/login` by the proxy (see
@@ -205,6 +206,7 @@ mf_app/                                    # repository root
 │   ├── mf-service.test.ts
 │   ├── user-batches.ts                    # shared loader: session → listBatches → {batches}|{error} (home + /batches cards)
 │   ├── user-batches.test.ts
+│   ├── format-batch-date.ts               # shared server-side created-date formatter (list + detail page), hydration-safe
 │   ├── content-security-policy.ts         # the CSP (canonical home); imported by next.config.ts, survives App Hosting's config rewrite
 │   ├── content-security-policy.test.ts
 │   ├── app-info.ts                        # app identity single source of truth (name/version/URL/repos)
@@ -230,8 +232,10 @@ mf_app/                                    # repository root
 │   ├── batches-card-error.test.tsx
 │   ├── batches-list-card.tsx              # /batches card: server fetch + sort, hosts the "+ New" dialog
 │   ├── batches-list-card.test.tsx
-│   ├── batches-list.tsx                   # client list: name/status filters + per-row edit/delete
+│   ├── batches-list.tsx                   # client list: name/status filters + per-row edit/delete; rows link to /batches/<id>
 │   ├── batches-list.test.tsx
+│   ├── batch-detail-actions.tsx           # detail page's edit/delete (reuses the dialogs); delete redirects to /batches
+│   ├── batch-detail-actions.test.tsx
 │   ├── new-batch-dialog.tsx               # "+ New" trigger + create-batch form (5 file uploads)
 │   ├── new-batch-dialog.test.tsx
 │   ├── edit-batch-dialog.tsx              # rename-batch dialog

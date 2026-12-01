@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useId, useMemo, useState } from "react";
 
 import { StatusBadge, STATUS_LABELS } from "@/components/batch-status";
@@ -133,8 +134,16 @@ export default function BatchesList({ batches }: BatchesListProps) {
               key={batch.id}
               className="flex items-center justify-between gap-3 py-3"
             >
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="truncate text-sm font-medium text-foreground">
+              {/* The name/date column links to the batch's detail page. It's a
+                  sibling of (not a wrapper around) the edit/delete buttons, so
+                  those stay independently clickable and keyboard-reachable — no
+                  nested interactives, no click-capture gymnastics. */}
+              <Link
+                href={`/batches/${batch.id}`}
+                aria-label={`View ${batch.name}`}
+                className="group flex min-w-0 flex-col gap-0.5 rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none"
+              >
+                <span className="truncate text-sm font-medium text-foreground underline-offset-4 group-hover:underline">
                   {batch.name}
                 </span>
                 <time
@@ -143,7 +152,7 @@ export default function BatchesList({ batches }: BatchesListProps) {
                 >
                   {batch.createdLabel}
                 </time>
-              </div>
+              </Link>
               {/* Status, then the per-row edit/delete actions. */}
               <div className="flex shrink-0 items-center gap-1.5">
                 <StatusBadge status={batch.status} />

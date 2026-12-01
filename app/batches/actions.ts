@@ -29,13 +29,17 @@ export type BatchActionResult =
   | { ok: false; duplicate?: boolean; error: string };
 
 /**
- * Revalidate every page whose render depends on the batch list after a mutation:
- * `/batches` *and* `/`, whose `BatchesCard` reads the same list — without `/`,
- * the home count would go stale after a mutation made on `/batches`.
+ * Revalidate every page whose render depends on batch data after a mutation:
+ * `/batches` and `/` (whose `BatchesCard` reads the same list — without `/`, the
+ * home count would go stale after a mutation made on `/batches`), plus the batch
+ * **detail** route so a rename shows there without a hard reload. The detail
+ * entry uses the dynamic-route form (`"page"` type) so it covers every
+ * `/batches/<id>` instance, not one concrete id.
  */
 function revalidateBatchViews(): void {
   revalidatePath("/batches");
   revalidatePath("/");
+  revalidatePath("/batches/[id]", "page");
 }
 
 /**

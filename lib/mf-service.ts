@@ -309,6 +309,37 @@ export async function listBatches(userId: string): Promise<Batch[]> {
 }
 
 /**
+ * Fetch one batch owned by `userId` via `GET {MF_SERVICE_URL}/batches/{id}`.
+ * Throws {@link BatchNotFoundError} on `404` — the batch is absent or owned by
+ * someone else (mf_service scopes by `(user_id, id)`, so another user's batch
+ * reads as absent). (See the shared call conventions at the top of this module.)
+ */
+export async function getBatch(userId: string, id: string): Promise<Batch> {
+  const base = baseUrl();
+  const auth = await authHeaders(base);
+  const response = await fetch(`${base}/batches/${encodeURIComponent(id)}`, {
+    headers: {
+      ...auth,
+      "X-User-Id": userId,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+
+  if (response.status === 404) {
+    throw new BatchNotFoundError(id);
+  }
+  if (!response.ok) {
+    throw new Error(
+      `mf_service GET /batches/${id} failed: ${response.status} ${response.statusText}`,
+    );
+  }
+
+  return parseBatchResponse(response, `mf_service GET /batches/${id}`);
+}
+
+/**
  * The five files a new batch requires (one `multipart/form-data` part each) —
  * the single source of truth for the upload contract: the new-batch dialog
  * renders one input per entry and `createBatch` builds the body from it.
