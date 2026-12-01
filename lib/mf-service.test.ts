@@ -462,16 +462,41 @@ describe("createBatch", () => {
       expect(part.name).not.toMatch(/user-picked/);
     }
     // Spot-check the specific expected names, including the GNPS .tsv and the
-    // "reformated" spelling, so a typo in the mapping is caught.
-    expect((body.get("mzmine_annotations") as File).name).toBe(
+    // "reformated" spelling, so a typo in the mapping is caught. The part is
+    // keyed by its filename-with-extension (mf_service's contract), so these
+    // double as the field-name check.
+    expect((body.get("mzmine_annotations.csv") as File).name).toBe(
       "mzmine_annotations.csv",
     );
-    expect((body.get("gnps_merged_results") as File).name).toBe(
+    expect((body.get("gnps_merged_results.tsv") as File).name).toBe(
       "gnps_merged_results.tsv",
     );
-    expect((body.get("gnps_feature_table_reformated") as File).name).toBe(
+    expect((body.get("gnps_feature_table_reformated.csv") as File).name).toBe(
       "gnps_feature_table_reformated.csv",
     );
+  });
+
+  it("keys each multipart part by its filename-with-extension (mf_service's contract)", async () => {
+    // Regression guard for the 422 bug: mf_service declares each required part
+    // by its FILENAME (e.g. `mzmine_annotations.csv`), so the multipart field
+    // name must carry the extension. A field name without it (`mzmine_annotations`)
+    // reads as a missing part and the endpoint returns 422. Assert every field
+    // name ends in its expected extension and equals the stored filename.
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(makeBatch()), { status: 201 }));
+
+    await createBatch("user-123", "Spring run", makeFiles());
+
+    const body = fetchMock.mock.calls[0]![1]?.body as FormData;
+    const keys = [...body.keys()];
+    for (const { field, filename, accept } of BATCH_FILE_FIELDS) {
+      expect(keys, `field ${field} present`).toContain(field);
+      expect(field.endsWith(accept), `field ${field} ends with ${accept}`).toBe(
+        true,
+      );
+      expect(field).toBe(filename);
+    }
   });
 
   it("returns the created batch on success", async () => {

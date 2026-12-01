@@ -52,6 +52,18 @@ function fillValidForm() {
   }
 }
 
+/**
+ * The GNPS merged-results file input (the one `.tsv`), located by its real field
+ * name from the contract rather than a hardcoded string — the field name is the
+ * filename-with-extension (e.g. `gnps_merged_results.tsv`).
+ */
+function gnpsMergedInput(): HTMLInputElement {
+  const field = BATCH_FILE_FIELDS.find(
+    (f) => f.key === "gnps_merged_results",
+  )!.field;
+  return document.querySelector(`input[name="${field}"]`) as HTMLInputElement;
+}
+
 beforeEach(() => {
   createBatchAction.mockReset();
   createBatchAction.mockResolvedValue({ ok: true });
@@ -186,9 +198,7 @@ describe("NewBatchDialog", () => {
       fillValidForm();
 
       // Replace the GNPS merged-results (.tsv) file with a .csv — wrong type.
-      const input = document.querySelector(
-        'input[name="gnps_merged_results"]',
-      ) as HTMLInputElement;
+      const input = gnpsMergedInput();
       fireEvent.change(input, { target: { files: [file("results.csv")] } });
 
       expect(screen.getByText(/expected a \.tsv file/i)).toBeInTheDocument();
@@ -210,9 +220,7 @@ describe("NewBatchDialog", () => {
       openDialog();
       fillValidForm();
 
-      const input = document.querySelector(
-        'input[name="gnps_merged_results"]',
-      ) as HTMLInputElement;
+      const input = gnpsMergedInput();
       // Wrong type first: warning shown, submit blocked.
       fireEvent.change(input, { target: { files: [file("results.csv")] } });
       expect(screen.getByText(/expected a \.tsv file/i)).toBeInTheDocument();

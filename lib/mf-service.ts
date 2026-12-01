@@ -313,44 +313,48 @@ export async function listBatches(userId: string): Promise<Batch[]> {
  * the single source of truth for the upload contract: the new-batch dialog
  * renders one input per entry and `createBatch` builds the body from it.
  *   - `key`      — internal id (form state, `createBatch` arg, tests); not sent.
- *   - `field`    — the multipart field name mf_service reads (must match exactly).
+ *   - `field`    — the multipart field name mf_service reads. mf_service keys
+ *                  each required part by its FILENAME-WITH-EXTENSION, so `field`
+ *                  equals `filename` (e.g. `mzmine_annotations.csv`); it must
+ *                  match exactly or the part reads as missing (`422`).
  *   - `filename` — the name mf_service stores the part under; the upload MUST use
- *                  this, NOT the user's arbitrary original filename.
+ *                  this, NOT the user's arbitrary original filename. Same value
+ *                  as `field` (see above).
  *   - `group`    — source tool, for grouping the inputs in the UI.
  *   - `accept`   — expected extension (picker hint + client validation).
  */
 export const BATCH_FILE_FIELDS = [
   {
     key: "mzmine_annotations",
-    field: "mzmine_annotations",
+    field: "mzmine_annotations.csv",
     filename: "mzmine_annotations.csv",
     group: "mzmine",
     accept: ".csv",
   },
   {
     key: "mzmine_full_feature_table",
-    field: "mzmine_full_feature_table",
+    field: "mzmine_full_feature_table.csv",
     filename: "mzmine_full_feature_table.csv",
     group: "mzmine",
     accept: ".csv",
   },
   {
     key: "mzmine_metadata",
-    field: "mzmine_metadata",
+    field: "mzmine_metadata.csv",
     filename: "mzmine_metadata.csv",
     group: "mzmine",
     accept: ".csv",
   },
   {
     key: "gnps_feature_table_reformated",
-    field: "gnps_feature_table_reformated",
+    field: "gnps_feature_table_reformated.csv",
     filename: "gnps_feature_table_reformated.csv",
     group: "gnps",
     accept: ".csv",
   },
   {
     key: "gnps_merged_results",
-    field: "gnps_merged_results",
+    field: "gnps_merged_results.tsv",
     filename: "gnps_merged_results.tsv",
     group: "gnps",
     accept: ".tsv",

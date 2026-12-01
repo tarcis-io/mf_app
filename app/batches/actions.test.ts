@@ -179,8 +179,13 @@ describe("createBatchAction", () => {
   });
 
   it("rejects when a required file is missing", async () => {
+    // Omit one part by its real field name (keyed by filename-with-extension).
+    const gnpsMerged = BATCH_FILE_FIELDS.find(
+      (f) => f.key === "gnps_merged_results",
+    )!.field;
+
     const failure = expectFailure(
-      await createBatchAction(makeFormData({ omit: "gnps_merged_results" })),
+      await createBatchAction(makeFormData({ omit: gnpsMerged })),
     );
 
     expect(failure.error).toMatch(/five files/i);
@@ -191,10 +196,13 @@ describe("createBatchAction", () => {
     // A part that's a File but has no content is as useless as a missing one, so
     // the action's `value.size === 0` guard must reject it (defense-in-depth
     // behind the dialog, which validates before submitting).
-    const form = makeFormData({ omit: "gnps_merged_results" });
+    const gnpsMerged = BATCH_FILE_FIELDS.find(
+      (f) => f.key === "gnps_merged_results",
+    )!;
+    const form = makeFormData({ omit: gnpsMerged.field });
     form.append(
-      "gnps_merged_results",
-      new File([], "gnps_merged_results.tsv", { type: "text/tab-separated-values" }),
+      gnpsMerged.field,
+      new File([], gnpsMerged.filename, { type: "text/tab-separated-values" }),
     );
 
     const failure = expectFailure(await createBatchAction(form));
