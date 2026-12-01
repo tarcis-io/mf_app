@@ -36,6 +36,12 @@ default: unauthenticated visitors are redirected to `/login`, where
 once signed in. Sessions are stateless, encrypted-cookie JWTs — there is no
 database.
 
+With no database adapter, the `jwt` callback pins each user's identity to their
+Google `sub` (the stable OAuth `providerAccountId`) and sends it as `X-User-Id`
+to scope their batches — otherwise Auth.js assigns a fresh id per sign-in and
+batches appear to vanish on re-login. Operator caveat: a `sub` is per OAuth
+client, so recreating `AUTH_GOOGLE_ID` detaches every user's existing batches.
+
 ### Google OAuth setup
 
 1. In the [Google Cloud Console](https://console.cloud.google.com/apis/credentials),

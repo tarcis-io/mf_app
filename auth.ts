@@ -45,8 +45,9 @@ export const authorized: AuthorizedCallback = ({ auth, request }) => {
 
 /**
  * Copy `token.sub` onto `session.user.id` (typed via `types/next-auth.d.ts`),
- * the id sent to mf_service as `X-User-Id` (see `lib/mf-service.ts`). Guarded
- * though Auth.js always sets `sub` for an authenticated JWT. Exported for tests.
+ * the id sent to mf_service as `X-User-Id`. The `jwt` callback below sets `sub`
+ * to a stable value (see there); this just surfaces it. Guarded against a
+ * missing `sub`. Exported for tests.
  */
 export const session: SessionCallback = ({ session, token }) => {
   if (token.sub) {
@@ -58,12 +59,21 @@ export const session: SessionCallback = ({ session, token }) => {
 type JwtCallback = NonNullable<NonNullable<NextAuthConfig["callbacks"]>["jwt"]>;
 
 /**
- * Pin `token.sub` to the user id at sign-in. The Google flow already sets it,
- * but the Credentials provider doesn't populate it reliably — copying it here
- * keeps the `session` callback provider-agnostic. Exported for tests.
+ * Pin a STABLE id onto `token.sub` at sign-in — it becomes `session.user.id` and
+ * mf_service's `X-User-Id`, which scopes each user's batches, so it must be the
+ * same every login or those batches "disappear" under a new id.
+ *
+ * Use `account.providerAccountId` (Google's `sub`), NOT `user.id`: with no DB
+ * adapter Auth.js makes `user.id` a fresh random UUID per sign-in (the bug this
+ * guards against; see `auth.test.ts`). The dev-login Credentials provider has no
+ * `account`, so it falls back to `user.id` (its fixed "dev-user" — already
+ * stable). Caveat: a `sub` is per OAuth client, so recreating `AUTH_GOOGLE_ID`
+ * re-orphans batches. Exported for tests.
  */
-export const jwt: JwtCallback = ({ token, user }) => {
-  if (user?.id) {
+export const jwt: JwtCallback = ({ token, user, account }) => {
+  if (account?.providerAccountId) {
+    token.sub = account.providerAccountId;
+  } else if (user?.id) {
     token.sub = user.id;
   }
   return token;

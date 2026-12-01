@@ -12,9 +12,10 @@
  * mf_service, so no Google credentials are needed.
  *
  * Conventions shared by every call (stated once here):
- *   - `X-User-Id` is the caller's Google `sub` (`session.user.id`; see `@/auth`),
- *     scoping each batch to its owner. Sent on batch endpoints; omitted from
- *     `getServiceInfo`. mf_service returns `422` if a batch call omits it.
+ *   - `X-User-Id` is the caller's Google `sub` (`session.user.id`; see `@/auth`,
+ *     which pins it to a stable id so batches survive re-login), scoping each
+ *     batch to its owner. Sent on batch endpoints; omitted from `getServiceInfo`.
+ *     mf_service returns `422` if a batch call omits it.
  *   - Uncached (`cache: "no-store"`) and capped at {@link REQUEST_TIMEOUT_MS} so
  *     a hung backend can't stall the render.
  *   - Throws on missing base URL / timeout / non-2xx; callers render their error

@@ -135,27 +135,57 @@ describe("session callback", () => {
 });
 
 /**
- * Build the `{ token, user }` argument the `jwt` callback reads. `user` is
- * present only on the initial sign-in; on later calls it's undefined.
+ * Build the `{ token, user, account }` argument the `jwt` callback reads. `user`
+ * and `account` are present only on the initial sign-in; on later calls both are
+ * undefined. `providerAccountId` is the stable per-provider id (Google's `sub`).
  */
-function makeJwtParams(userId: string | undefined) {
+function makeJwtParams(opts: {
+  userId?: string;
+  providerAccountId?: string;
+}) {
   return {
     token: {},
-    user: userId === undefined ? undefined : { id: userId },
+    user: opts.userId === undefined ? undefined : { id: opts.userId },
+    account:
+      opts.providerAccountId === undefined
+        ? undefined
+        : { provider: "google", providerAccountId: opts.providerAccountId },
   } as unknown as Parameters<typeof jwt>[0];
 }
 
 describe("jwt callback", () => {
-  it("pins token.sub to the user id at sign-in (so session.user.id is set)", () => {
-    const result = jwt(makeJwtParams("dev-user"));
+  it("pins token.sub to the account's providerAccountId on OAuth sign-in (the stable Google sub)", () => {
+    // Regression guard for the orphaned-batch bug: without a DB adapter Auth.js
+    // sets `user.id` to a fresh random UUID per sign-in, so X-User-Id must come
+    // from the stable `account.providerAccountId` (Google's `sub`), NOT user.id.
+    const result = jwt(
+      makeJwtParams({
+        providerAccountId: "117632441234567890123", // Google sub (stable)
+        userId: "a-fresh-random-uuid-per-login", // Auth.js's throwaway id
+      }),
+    );
 
-    // This is what makes the Credentials provider's id flow through to
-    // session.user.id (the X-User-Id), matching the OAuth path.
+    expect((result as { sub?: string }).sub).toBe("117632441234567890123");
+  });
+
+  it("falls back to user.id when there's no account (the dev-login Credentials path)", () => {
+    // Dev-login has no `account`; its authorize() returns the fixed DEV_USER.id,
+    // which is already stable — so using user.id here is correct.
+    const result = jwt(makeJwtParams({ userId: "dev-user" }));
+
     expect((result as { sub?: string }).sub).toBe("dev-user");
   });
 
-  it("leaves the token unchanged on later calls (no user)", () => {
-    const result = jwt(makeJwtParams(undefined));
+  it("prefers providerAccountId over user.id when both are present", () => {
+    const result = jwt(
+      makeJwtParams({ providerAccountId: "google-sub-1", userId: "uuid-xyz" }),
+    );
+
+    expect((result as { sub?: string }).sub).toBe("google-sub-1");
+  });
+
+  it("leaves the token unchanged on later calls (no user, no account)", () => {
+    const result = jwt(makeJwtParams({}));
 
     expect((result as { sub?: string }).sub).toBeUndefined();
   });
