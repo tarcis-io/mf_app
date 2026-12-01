@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { renameBatchAction } = vi.hoisted(() => ({ renameBatchAction: vi.fn() }));
 vi.mock("@/app/batches/actions", () => ({ renameBatchAction }));
 
+import { MAX_BATCH_NAME_LENGTH } from "@/lib/mf-service";
 import EditBatchDialog from "./edit-batch-dialog";
 
 const BATCH = { id: "batch-1", name: "Spring run" };
@@ -50,6 +51,33 @@ describe("EditBatchDialog", () => {
     );
 
     expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
+  it("caps the Name field length client-side (matches the Server Action bound)", () => {
+    render(
+      <EditBatchDialog batch={BATCH} open onClose={vi.fn()} onDone={vi.fn()} />,
+    );
+
+    expect(screen.getByLabelText("Name")).toHaveAttribute(
+      "maxLength",
+      String(MAX_BATCH_NAME_LENGTH),
+    );
+  });
+
+  it("re-disables 'Edit batch' when the name is reverted to the original", () => {
+    render(<EditBatchDialog batch={BATCH} open onClose={vi.fn()} onDone={vi.fn()} />);
+
+    const submit = screen.getByRole("button", { name: /edit batch/i });
+    const nameInput = screen.getByLabelText("Name");
+
+    // Change away from the original → enabled...
+    fireEvent.change(nameInput, { target: { value: "Renamed" } });
+    expect(submit).toBeEnabled();
+
+    // ...then type it back to exactly the original → a rename-to-same no-op, so
+    // the submit must disable again (canSubmit requires trimmed !== batch.name).
+    fireEvent.change(nameInput, { target: { value: BATCH.name } });
+    expect(submit).toBeDisabled();
   });
 
   it("disables 'Edit batch' until the name changes to a new non-empty value", () => {

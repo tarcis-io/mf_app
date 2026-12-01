@@ -37,10 +37,11 @@ export default function Dialog({ open, onClose, title, children }: DialogProps) 
   // Drive the native element from `open`. `showModal()`/`close()` are guarded
   // against the element's current state so re-renders don't re-open/double-close.
   //
-  // Initial focus: `showModal()`'s focusing steps honor a descendant's
-  // `autofocus` (the form dialogs' name input), which is already committed to
-  // the DOM before this post-commit effect runs. So focus lands on the name
-  // field in a spec-defined way, not by luck.
+  // Initial focus: the form dialogs' name input carries React's `autoFocus`, so
+  // React focuses it when the body mounts (the feature dialogs mount their body
+  // only while open). In a real browser `showModal()`'s focusing steps would
+  // also honor a descendant's `autofocus`; under jsdom they don't, so the
+  // observable focus behavior rests on React's `autoFocus`, not on `showModal()`.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;

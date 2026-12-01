@@ -64,16 +64,25 @@ describe("authorized callback", () => {
   });
 
   it("redirects an authenticated user away from the login page to home", () => {
-    const spy = vi.spyOn(Response, "redirect").mockReturnValue(
-      new Response(null, { status: 307 }),
-    );
+    const redirectResponse = new Response(null, { status: 307 });
+    const spy = vi
+      .spyOn(Response, "redirect")
+      .mockReturnValue(redirectResponse);
 
-    authorized(makeParams("/login", true));
+    const result = authorized(makeParams("/login", true));
 
     expect(spy).toHaveBeenCalledOnce();
     // Redirect target is the site root.
     const target = spy.mock.calls[0]![0];
     expect(target.toString()).toBe("https://app.massflow.ai/");
+
+    // Crucially, the callback must RETURN the redirect Response — `proxy.ts`
+    // enforces the redirect via `decision instanceof Response`, so a regression
+    // that computed the redirect but returned `true`/`undefined` would let the
+    // authenticated user stay on /login. Assert the returned value is that
+    // Response, not just that Response.redirect was called.
+    expect(result).toBe(redirectResponse);
+    expect(result).toBeInstanceOf(Response);
 
     spy.mockRestore();
   });

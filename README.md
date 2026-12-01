@@ -10,6 +10,10 @@ FastAPI boundary over [mf_engine](https://github.com/tarcis-io/mf_engine)
 
 ## Install
 
+Requires **Node 26.x** and **pnpm 12.x** (enforced by `package.json` `engines`;
+`.nvmrc` pins the Node version). With [nvm](https://github.com/nvm-sh/nvm): `nvm use`.
+If you don't have pnpm, enable it via Corepack: `corepack enable`.
+
 ```bash
 pnpm install
 pnpm setup    # scaffold a ready-to-run .env.local
@@ -109,7 +113,8 @@ Google OAuth redirect-URI setup, and troubleshooting.
 Every response carries hardening headers, all static and all from
 `next.config.ts`: a **Content-Security-Policy** plus `Strict-Transport-Security`,
 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
-`Permissions-Policy`, and `Cross-Origin-Opener-Policy`. The CSP is static (no
+`Permissions-Policy`, `Cross-Origin-Opener-Policy`, and `X-DNS-Prefetch-Control`.
+The CSP is static (no
 per-request nonce) so it works with Partial Prerendering and a CDN, which is why
 `script-src` allows `'unsafe-inline'` as a deliberate trade-off. The full
 directive-by-directive rationale lives next to the code in
@@ -152,10 +157,11 @@ standalone centered pages with a "Back to home" link and share the
 ## Development
 
 ```bash
-pnpm lint         # eslint (eslint-config-next core-web-vitals + typescript)
-pnpm typecheck    # generate Next route types, then tsc --noEmit
-pnpm test         # run the test suite once (Vitest)
-pnpm test:watch   # run tests in watch mode
+pnpm lint          # eslint (eslint-config-next core-web-vitals + typescript)
+pnpm typecheck     # generate Next route types, then tsc --noEmit
+pnpm test          # run the test suite once (Vitest)
+pnpm test:watch    # run tests in watch mode
+pnpm test:coverage # run once with a coverage report (thresholds enforced; see vitest.config.ts)
 ```
 
 Tests use [Vitest](https://vitest.dev) with React Testing Library in a jsdom

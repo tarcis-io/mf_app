@@ -10,6 +10,7 @@ import {
   PrimaryButton,
   SecondaryButton,
 } from "@/components/dialog-parts";
+import { MAX_BATCH_NAME_LENGTH } from "@/lib/mf-service";
 
 /** The batch being edited — only the id (to target the endpoint) and current name. */
 export interface EditableBatch {
@@ -121,6 +122,8 @@ function EditBatchForm({
             name="name"
             type="text"
             required
+            // Cap length client-side (the Server Action enforces the same bound).
+            maxLength={MAX_BATCH_NAME_LENGTH}
             autoFocus
             value={name}
             // Tie the banner to this field when shown (it also has role="alert",

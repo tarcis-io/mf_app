@@ -60,6 +60,15 @@ export interface BatchSummary {
 }
 
 /**
+ * Maximum length (characters) the UI and Server Actions accept for a batch name.
+ * This is a frontend defense-in-depth guard that fails fast with a friendly
+ * message instead of a 4xx round-trip — mf_service remains the authority on what
+ * it stores, so keep this at or below any limit it enforces. Shared so the
+ * dialog inputs (`maxLength`) and the actions' validation agree on one number.
+ */
+export const MAX_BATCH_NAME_LENGTH = 100;
+
+/**
  * Narrow a parsed JSON value to a {@link Batch} by shape — an object with the
  * `id` and `status` the app reads — enough to tell a real `BatchResponse` from a
  * misconfigured proxy's HTML. `status` isn't constrained to a known

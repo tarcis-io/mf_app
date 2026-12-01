@@ -109,4 +109,60 @@ describe("Dialog", () => {
     dialogEl().dispatchEvent(new Event("close"));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("moves focus to an autofocus descendant when opened", () => {
+    // The feature dialogs (new/edit batch) rely on their name input's React
+    // `autoFocus` to receive focus on open. Assert that contract directly on the
+    // shared Dialog rather than only through those callers, and render the body
+    // gated on `open` the way they do (the field must mount while open for
+    // `autoFocus` to fire). See the focus note in dialog.tsx.
+    function FocusHarness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open
+          </button>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Focus dialog">
+            {open ? <input aria-label="Name" autoFocus /> : null}
+          </Dialog>
+        </>
+      );
+    }
+
+    render(<FocusHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+  });
+
+  it("reopens the native dialog after being closed (open toggled false→true)", () => {
+    // Exercises the re-open guard (`open && !dialog.open → showModal()`): after a
+    // close, flipping `open` back to true must re-open the element. The existing
+    // double-close test only goes open→closed; this covers the return trip so a
+    // regression in either branch of the effect's guard is caught.
+    function ReopenHarness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)}>
+            Toggle
+          </button>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Reopen dialog">
+            <span>Body</span>
+          </Dialog>
+        </>
+      );
+    }
+
+    render(<ReopenHarness />);
+    expect(dialogEl().hasAttribute("open")).toBe(true);
+
+    // Close, then reopen via the parent.
+    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    expect(dialogEl().hasAttribute("open")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    expect(dialogEl().hasAttribute("open")).toBe(true);
+  });
 });

@@ -10,7 +10,11 @@ import {
   PrimaryButton,
   SecondaryButton,
 } from "@/components/dialog-parts";
-import { BATCH_FILE_FIELDS, type BatchFileKey } from "@/lib/mf-service";
+import {
+  BATCH_FILE_FIELDS,
+  MAX_BATCH_NAME_LENGTH,
+  type BatchFileKey,
+} from "@/lib/mf-service";
 
 /**
  * User-facing labels for the file inputs, keyed by {@link BatchFileKey} (the
@@ -213,6 +217,8 @@ function NameField({
         name="name"
         type="text"
         required
+        // Cap length client-side (the Server Action enforces the same bound).
+        maxLength={MAX_BATCH_NAME_LENGTH}
         // Focus on open; the form mounts fresh each open, so this fires every time.
         autoFocus
         aria-invalid={invalid || undefined}

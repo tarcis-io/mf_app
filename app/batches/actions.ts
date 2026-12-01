@@ -9,6 +9,7 @@ import {
   createBatch,
   deleteBatch,
   DuplicateBatchNameError,
+  MAX_BATCH_NAME_LENGTH,
   renameBatch,
   type BatchFileKey,
   type BatchFiles,
@@ -49,6 +50,38 @@ function readName(formData: FormData): string {
 }
 
 /**
+ * Validate a form's batch name: present/non-empty and within
+ * {@link MAX_BATCH_NAME_LENGTH}. Returns the trimmed name on success, or a ready
+ * {@link BatchActionResult} failure (with the field-level `duplicate: false`) so
+ * the caller can early-return it. Shared by create and rename, keeping both the
+ * empty and the too-long checks in one place and worded identically. The length
+ * cap is a fail-fast guard (the dialog inputs also set `maxLength`); mf_service
+ * stays the authority on what it accepts.
+ */
+function validateName(
+  formData: FormData,
+): { ok: true; name: string } | { ok: false; result: BatchActionResult } {
+  const name = readName(formData);
+  if (name === "") {
+    return {
+      ok: false,
+      result: { ok: false, duplicate: false, error: "Please enter a batch name." },
+    };
+  }
+  if (name.length > MAX_BATCH_NAME_LENGTH) {
+    return {
+      ok: false,
+      result: {
+        ok: false,
+        duplicate: false,
+        error: `Batch name must be ${MAX_BATCH_NAME_LENGTH} characters or fewer.`,
+      },
+    };
+  }
+  return { ok: true, name };
+}
+
+/**
  * Server Action behind the "New batch" dialog. Colocated with the Batches page
  * (not `app/actions.ts`, which is auth) so batch concerns stay together.
  *
@@ -65,10 +98,9 @@ export async function createBatchAction(
     return { ok: false, duplicate: false, error: "Your session has expired. Please sign in again." };
   }
 
-  const name = readName(formData);
-  if (name === "") {
-    return { ok: false, duplicate: false, error: "Please enter a batch name." };
-  }
+  const validated = validateName(formData);
+  if (!validated.ok) return validated.result;
+  const name = validated.name;
 
   // Pull the five required files by field name. A missing or non-File entry is
   // rejected here rather than sending a malformed request (defense-in-depth —
@@ -124,10 +156,9 @@ export async function renameBatchAction(
     };
   }
 
-  const name = readName(formData);
-  if (name === "") {
-    return { ok: false, duplicate: false, error: "Please enter a batch name." };
-  }
+  const validated = validateName(formData);
+  if (!validated.ok) return validated.result;
+  const name = validated.name;
 
   try {
     await renameBatch(userId, id, name);

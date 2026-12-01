@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BATCH_FILE_FIELDS } from "@/lib/mf-service";
+import { BATCH_FILE_FIELDS, MAX_BATCH_NAME_LENGTH } from "@/lib/mf-service";
 
 // The dialog submits via the createBatchAction Server Action. Stub it so the
 // test drives the dialog's own behavior (open/close, validation, banner)
@@ -87,6 +87,17 @@ describe("NewBatchDialog", () => {
 
     // The first field is autofocused so the user can start typing immediately.
     expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
+  it("caps the Name field length client-side (matches the Server Action bound)", () => {
+    render(<NewBatchDialog />);
+
+    openDialog();
+
+    expect(screen.getByLabelText("Name")).toHaveAttribute(
+      "maxLength",
+      String(MAX_BATCH_NAME_LENGTH),
+    );
   });
 
   it("groups the files into an MZmine card (3) and a GNPS card (2)", () => {

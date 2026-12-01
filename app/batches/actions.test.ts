@@ -28,6 +28,7 @@ import {
   DuplicateBatchNameError,
   BatchNotFoundError,
   BATCH_FILE_FIELDS,
+  MAX_BATCH_NAME_LENGTH,
 } from "@/lib/mf-service";
 import {
   createBatchAction,
@@ -146,6 +147,37 @@ describe("createBatchAction", () => {
     expect(createBatch).not.toHaveBeenCalled();
   });
 
+  it("rejects a name longer than the max without calling createBatch", async () => {
+    const tooLong = "a".repeat(MAX_BATCH_NAME_LENGTH + 1);
+
+    const failure = expectFailure(
+      await createBatchAction(makeFormData({ name: tooLong })),
+    );
+
+    expect(failure.error).toMatch(/characters or fewer/i);
+    expect(createBatch).not.toHaveBeenCalled();
+  });
+
+  it("accepts a name exactly at the max length", async () => {
+    const atLimit = "a".repeat(MAX_BATCH_NAME_LENGTH);
+
+    const result = await createBatchAction(makeFormData({ name: atLimit }));
+
+    expect(result.ok).toBe(true);
+    expect(createBatch.mock.calls[0]![1]).toBe(atLimit);
+  });
+
+  it("measures length after trimming (surrounding space doesn't count)", async () => {
+    // A name that's within the limit once trimmed must pass even if the raw
+    // value (with padding) would exceed it — `validateName` trims first.
+    const padded = `  ${"a".repeat(MAX_BATCH_NAME_LENGTH)}  `;
+
+    const result = await createBatchAction(makeFormData({ name: padded }));
+
+    expect(result.ok).toBe(true);
+    expect(createBatch.mock.calls[0]![1]).toBe("a".repeat(MAX_BATCH_NAME_LENGTH));
+  });
+
   it("rejects when a required file is missing", async () => {
     const failure = expectFailure(
       await createBatchAction(makeFormData({ omit: "gnps_merged_results" })),
@@ -234,6 +266,17 @@ describe("renameBatchAction", () => {
   it("rejects an empty name without calling renameBatch", async () => {
     const result = await renameBatchAction("batch-1", nameForm("   "));
     expect(result.ok).toBe(false);
+    expect(renameBatch).not.toHaveBeenCalled();
+  });
+
+  it("rejects a name longer than the max without calling renameBatch", async () => {
+    const tooLong = "a".repeat(MAX_BATCH_NAME_LENGTH + 1);
+
+    const failure = expectFailure(
+      await renameBatchAction("batch-1", nameForm(tooLong)),
+    );
+
+    expect(failure.error).toMatch(/characters or fewer/i);
     expect(renameBatch).not.toHaveBeenCalled();
   });
 
