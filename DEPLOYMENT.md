@@ -159,6 +159,18 @@ Notes:
 - Confirm the response carries the security headers (`Content-Security-Policy`, `Strict-Transport-Security`, etc. — see [Security headers](#security-headers)).
 - The home **Batches** card and the **About** version load (not their error state) — this confirms mf-app's ID token is accepted by `mf_service`.
 
+## Upload size and instance memory
+
+Creating a batch uploads all five files in one Server Action request. Next.js caps that body at **1 MB** by default (the upload would fail with `Error: Body exceeded 1 MB limit.` in the logs), so `next.config.ts` raises `experimental.serverActions.bodySizeLimit` to **32 MB** — Cloud Run's hard request cap, so going higher has no effect. The limit is the whole request body (all five files + multipart overhead), not per file.
+
+The body is buffered in memory while the action runs, so for several large concurrent uploads, raise the instance memory above the 512 MiB default:
+
+```bash
+gcloud run services update mf-app --region "$REGION" --memory 1Gi
+```
+
+Changing `bodySizeLimit` needs a rebuild + redeploy (it's baked into the build); `--memory` is a runtime-only `services update`.
+
 ## Security headers
 
 `mf_app` sends a strict **Content-Security-Policy** and a set of hardening headers (`Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-DNS-Prefetch-Control`) — all static, all from `next.config.ts` (applied via `headers()`). No extra Cloud Run / App Hosting configuration is required.

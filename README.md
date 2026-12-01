@@ -322,3 +322,8 @@ list server-side. The **About** page is a second consumer: it reads
 `MF_SERVICE_URL` is required in production (the app fails fast without it) and
 optional locally — if it's unset, the batch views and the About version card
 show an error/unavailable state and the rest of the app works.
+
+**Upload size.** A batch's five files post in one Server Action request, so
+`next.config.ts` raises its `bodySizeLimit` to **32 MB** (from Next's 1 MB
+default) — the limit is the whole request body, not per file. See
+[`DEPLOYMENT.md`](./DEPLOYMENT.md#upload-size-and-instance-memory) for details.
