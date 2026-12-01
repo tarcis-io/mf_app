@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useCallback, useId, useMemo, useState } from "react";
 
-import { StatusBadge, STATUS_LABELS } from "@/components/batch-status";
+import {
+  StatusBadge,
+  STATUS_COLORS,
+  STATUS_LABELS,
+} from "@/components/batch-status";
 import DeleteBatchDialog from "@/components/delete-batch-dialog";
 import EditBatchDialog, {
   type EditableBatch,
@@ -103,22 +107,52 @@ export default function BatchesList({ batches }: BatchesListProps) {
           >
             Filter by status
           </label>
-          <select
-            id={statusFilterId}
-            value={status}
-            onChange={(event) =>
-              setStatus(event.target.value as BatchStatus | typeof ALL)
-            }
-            // pr-9: room for the native dropdown arrow.
-            className="h-10 w-full cursor-pointer rounded-lg border border-foreground/15 bg-background pl-3 pr-9 text-sm text-foreground outline-none transition-colors hover:border-foreground/25 focus-visible:border-foreground/25 focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <option value={ALL}>All statuses</option>
-            {BATCH_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {STATUS_LABELS[value]}
-              </option>
-            ))}
-          </select>
+          {/* Custom select: `appearance-none` drops the native arrow (crowds the
+              edge on macOS) for a positioned chevron; pl-8/pr-9 reserve the dot
+              and chevron slots. */}
+          <div className="relative">
+            {/* Selected status's color dot (same STATUS_COLORS as home); hidden for "All statuses". */}
+            {status !== ALL ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full"
+                style={{ backgroundColor: STATUS_COLORS[status] }}
+              />
+            ) : null}
+            <select
+              id={statusFilterId}
+              value={status}
+              onChange={(event) =>
+                setStatus(event.target.value as BatchStatus | typeof ALL)
+              }
+              className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-foreground/15 bg-background pl-8 pr-9 text-sm text-foreground outline-none transition-colors hover:border-foreground/25 focus-visible:border-foreground/25 focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {/* Per-option color is best-effort — native <option>s ignore it on
+                  some browsers; the selected-value dot above is the reliable cue. */}
+              <option value={ALL}>All statuses</option>
+              {BATCH_STATUSES.map((value) => (
+                <option
+                  key={value}
+                  value={value}
+                  style={{ color: STATUS_COLORS[value] }}
+                >
+                  {STATUS_LABELS[value]}
+                </option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/50"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </div>
         </div>
       </div>
 
@@ -141,9 +175,10 @@ export default function BatchesList({ batches }: BatchesListProps) {
               <Link
                 href={`/batches/${batch.id}`}
                 aria-label={`View ${batch.name}`}
-                className="group flex min-w-0 flex-col gap-0.5 rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none"
+                className="group flex min-w-0 flex-col gap-0.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                <span className="truncate text-sm font-medium text-foreground underline-offset-4 group-hover:underline">
+                {/* Hover: brand-orange + underline, like the About page's links. */}
+                <span className="truncate text-sm font-medium text-foreground underline-offset-4 transition-colors group-hover:text-primary group-hover:underline motion-reduce:transition-none">
                   {batch.name}
                 </span>
                 <time
