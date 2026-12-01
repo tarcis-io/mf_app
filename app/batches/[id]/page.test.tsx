@@ -53,7 +53,9 @@ function makeBatch(overrides: Partial<Batch> = {}): Batch {
 
 /** Render the async Server Component by awaiting its resolved tree. */
 async function renderCard(id = "batch-1") {
-  render(await BatchCard({ id }));
+  // BatchCard takes the `params` promise (resolved inside the Suspense boundary
+  // in the real page), so hand it a resolved one here.
+  render(await BatchCard({ params: Promise.resolve({ id }) }));
 }
 
 beforeEach(() => {
