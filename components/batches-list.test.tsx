@@ -186,6 +186,18 @@ describe("BatchesList", () => {
   });
 
   describe("status filter", () => {
+    // The status filter is a custom listbox (see StatusFilterSelect): open it via
+    // its trigger button, then click an option by name. Its own interactions are
+    // covered in status-filter-select.test.tsx; here we assert integration (that
+    // selecting filters the rows).
+    const statusTrigger = () =>
+      screen.getByRole("button", { name: /Filter by status/ });
+    const openStatus = () => fireEvent.click(statusTrigger());
+    const chooseStatus = (name: string) => {
+      openStatus();
+      fireEvent.click(screen.getByRole("option", { name }));
+    };
+
     it("defaults to 'All statuses' and shows every batch", () => {
       render(
         <BatchesList
@@ -196,7 +208,7 @@ describe("BatchesList", () => {
         />,
       );
 
-      expect(screen.getByLabelText("Filter by status")).toHaveValue("all");
+      expect(statusTrigger()).toHaveTextContent("All statuses");
       expect(rows()).toHaveLength(2);
     });
 
@@ -211,19 +223,16 @@ describe("BatchesList", () => {
         />,
       );
 
-      fireEvent.change(screen.getByLabelText("Filter by status"), {
-        target: { value: "error" },
-      });
+      chooseStatus("Error");
 
       expect(names()).toEqual(["B", "C"]);
     });
 
     it("offers 'All statuses' plus exactly the five known statuses", () => {
       render(<BatchesList batches={[makeItem()]} />);
+      openStatus();
 
-      const options = within(
-        screen.getByLabelText("Filter by status"),
-      ).getAllByRole("option");
+      const options = within(screen.getByRole("listbox")).getAllByRole("option");
       expect(options.map((o) => o.textContent)).toEqual([
         "All statuses",
         "Creating",
@@ -250,9 +259,8 @@ describe("BatchesList", () => {
       fireEvent.change(screen.getByLabelText("Filter by name"), {
         target: { value: "spring" },
       });
-      fireEvent.change(screen.getByLabelText("Filter by status"), {
-        target: { value: "error" },
-      });
+      fireEvent.click(screen.getByRole("button", { name: /Filter by status/ }));
+      fireEvent.click(screen.getByRole("option", { name: "Error" }));
 
       // Only "Spring run" is both a name match and status=error.
       expect(rows()).toHaveLength(1);
@@ -301,13 +309,11 @@ describe("BatchesList", () => {
   describe("status badge color", () => {
     // The badge derives its background + text from the status's seed color via
     // `color-mix`, blended against the theme tokens (so it stays legible in both
-    // light and dark mode). jsdom may serialize the seed hex to its rgb() form
-    // inside the stored inline style, so accept either representation. Assert
-    // against the imported STATUS_COLORS seed (not a hardcoded literal) so the
-    // test tracks the source rather than re-encoding the palette. Labels also
-    // appear as <option>s in the status <select>, so lookups are scoped to the
-    // results row. The hex↔rgb() matching lives in the shared `@/test/colors`
-    // helper (jsdom may serialize the seed hex to rgb() inside the style).
+    // light and dark mode). Assert against the imported STATUS_COLORS seed (not a
+    // hardcoded literal) so the test tracks the source rather than re-encoding
+    // the palette. Lookups are scoped to the results row. The hex↔rgb() matching
+    // lives in the shared `@/test/colors` helper (jsdom may serialize the seed
+    // hex to rgb() inside the style).
     /** True if the inline style references the status's seed color at all. */
     const tintsFrom = (style: string, status: "processed" | "error") =>
       styleReferencesColor(style, STATUS_COLORS[status]);

@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { useCallback, useId, useMemo, useState } from "react";
 
-import {
-  StatusBadge,
-  STATUS_COLORS,
-  STATUS_LABELS,
-} from "@/components/batch-status";
+import { StatusBadge } from "@/components/batch-status";
 import DeleteBatchDialog from "@/components/delete-batch-dialog";
 import EditBatchDialog, {
   type EditableBatch,
 } from "@/components/edit-batch-dialog";
-import { BATCH_STATUSES, type BatchStatus } from "@/lib/mf-service";
+import StatusFilterSelect, {
+  STATUS_FILTER_ALL,
+  type StatusFilterValue,
+} from "@/components/status-filter-select";
+import { type BatchStatus } from "@/lib/mf-service";
 
 /**
  * One row's data: a projection of `Batch` carrying only what a row renders, plus
@@ -29,9 +29,6 @@ export interface BatchListItem {
   /** Server-formatted display date, e.g. `15 Jan 2026`. */
   createdLabel: string;
 }
-
-/** Sentinel for the status `<select>`'s "all statuses" option. */
-const ALL = "all";
 
 interface BatchesListProps {
   /** The user's batches, sorted newest-first by the server. The list preserves this order; filtering never reorders. */
@@ -51,7 +48,7 @@ interface BatchesListProps {
  */
 export default function BatchesList({ batches }: BatchesListProps) {
   const [nameQuery, setNameQuery] = useState("");
-  const [status, setStatus] = useState<BatchStatus | typeof ALL>(ALL);
+  const [status, setStatus] = useState<StatusFilterValue>(STATUS_FILTER_ALL);
 
   // Generated ids so the component can appear more than once per page without
   // colliding label/control associations.
@@ -63,7 +60,8 @@ export default function BatchesList({ batches }: BatchesListProps) {
     return batches.filter((batch) => {
       const matchesName =
         needle === "" || batch.name.toLowerCase().includes(needle);
-      const matchesStatus = status === ALL || batch.status === status;
+      const matchesStatus =
+        status === STATUS_FILTER_ALL || batch.status === status;
       return matchesName && matchesStatus;
     });
   }, [batches, nameQuery, status]);
@@ -101,58 +99,19 @@ export default function BatchesList({ batches }: BatchesListProps) {
         </div>
 
         <div className="flex flex-col gap-1 sm:w-48">
-          <label
-            htmlFor={statusFilterId}
+          {/* A plain label (not `htmlFor`): the picker is a listbox button, wired
+              via `aria-labelledby` to this id, not a labelable form control. */}
+          <span
+            id={statusFilterId}
             className="text-xs font-medium text-foreground/60"
           >
             Filter by status
-          </label>
-          {/* Custom select: `appearance-none` drops the native arrow (crowds the
-              edge on macOS) for a positioned chevron; pl-8/pr-9 reserve the dot
-              and chevron slots. */}
-          <div className="relative">
-            {/* Selected status's color dot (same STATUS_COLORS as home); hidden for "All statuses". */}
-            {status !== ALL ? (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full"
-                style={{ backgroundColor: STATUS_COLORS[status] }}
-              />
-            ) : null}
-            <select
-              id={statusFilterId}
-              value={status}
-              onChange={(event) =>
-                setStatus(event.target.value as BatchStatus | typeof ALL)
-              }
-              className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-foreground/15 bg-background pl-8 pr-9 text-sm text-foreground outline-none transition-colors hover:border-foreground/25 focus-visible:border-foreground/25 focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              {/* Per-option color is best-effort — native <option>s ignore it on
-                  some browsers; the selected-value dot above is the reliable cue. */}
-              <option value={ALL}>All statuses</option>
-              {BATCH_STATUSES.map((value) => (
-                <option
-                  key={value}
-                  value={value}
-                  style={{ color: STATUS_COLORS[value] }}
-                >
-                  {STATUS_LABELS[value]}
-                </option>
-              ))}
-            </select>
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/50"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </div>
+          </span>
+          <StatusFilterSelect
+            value={status}
+            onChange={setStatus}
+            labelId={statusFilterId}
+          />
         </div>
       </div>
 
