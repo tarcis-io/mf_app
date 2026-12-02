@@ -341,6 +341,115 @@ export async function getBatch(userId: string, id: string): Promise<Batch> {
 }
 
 /**
+ * A stored file of a batch, as returned by `GET /batches/{id}/files` (mf_service's
+ * file-listing response). Only the fields the app shows are typed.
+ */
+export interface BatchFile {
+  filename: string;
+  size: number;
+  content_type: string;
+  updated: string;
+}
+
+/** Narrow a parsed JSON value to a {@link BatchFile} by shape (`filename` + numeric `size`). */
+function isBatchFile(value: unknown): value is BatchFile {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as Record<string, unknown>).filename === "string" &&
+    typeof (value as Record<string, unknown>).size === "number"
+  );
+}
+
+/**
+ * List the stored files of a batch via `GET {MF_SERVICE_URL}/batches/{id}/files`.
+ * Fewer than five while the batch is still uploading or if it errored. Throws
+ * {@link BatchNotFoundError} on `404`, and if the body isn't a JSON array of file
+ * objects. (See the shared call conventions at the top of this module.)
+ */
+export async function listBatchFiles(
+  userId: string,
+  id: string,
+): Promise<BatchFile[]> {
+  const base = baseUrl();
+  const auth = await authHeaders(base);
+  const response = await fetch(
+    `${base}/batches/${encodeURIComponent(id)}/files`,
+    {
+      headers: {
+        ...auth,
+        "X-User-Id": userId,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+  );
+
+  if (response.status === 404) {
+    throw new BatchNotFoundError(id);
+  }
+  if (!response.ok) {
+    throw new Error(
+      `mf_service GET /batches/${id}/files failed: ${response.status} ${response.statusText}`,
+    );
+  }
+
+  const body: unknown = await response.json();
+  if (!Array.isArray(body) || !body.every(isBatchFile)) {
+    throw new Error(
+      `mf_service GET /batches/${id}/files returned an unexpected body (not a file array)`,
+    );
+  }
+  return body;
+}
+
+/**
+ * Fetch a batch download from mf_service and return the raw {@link Response} for
+ * a Route Handler to stream back to the browser (the browser can't call
+ * mf_service directly — the `X-User-Id` + prod OIDC auth are server-only). Shared
+ * by {@link fetchBatchFile} and {@link fetchBatchArchive}.
+ *
+ * NOTE: no `AbortSignal.timeout` here — a large file/zip can legitimately take
+ * longer than {@link REQUEST_TIMEOUT_MS}, and aborting mid-stream would truncate
+ * the download. The caller forwards the status/headers and body as-is.
+ */
+async function fetchBatchDownload(
+  userId: string,
+  path: string,
+): Promise<Response> {
+  const base = baseUrl();
+  const auth = await authHeaders(base);
+  return fetch(`${base}${path}`, {
+    headers: { ...auth, "X-User-Id": userId },
+    cache: "no-store",
+  });
+}
+
+/** Fetch one stored file's bytes via `GET /batches/{id}/files/{filename}` (raw Response). */
+export function fetchBatchFile(
+  userId: string,
+  id: string,
+  filename: string,
+): Promise<Response> {
+  return fetchBatchDownload(
+    userId,
+    `/batches/${encodeURIComponent(id)}/files/${encodeURIComponent(filename)}`,
+  );
+}
+
+/** Fetch all of a batch's files as a zip via `GET /batches/{id}/files/archive` (raw Response). */
+export function fetchBatchArchive(
+  userId: string,
+  id: string,
+): Promise<Response> {
+  return fetchBatchDownload(
+    userId,
+    `/batches/${encodeURIComponent(id)}/files/archive`,
+  );
+}
+
+/**
  * The five files a new batch requires (one `multipart/form-data` part each) —
  * the single source of truth for the upload contract: the new-batch dialog
  * renders one input per entry and `createBatch` builds the body from it.

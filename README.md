@@ -1,7 +1,6 @@
 # mf_app
 
-**MassFlow AI** — the [Next.js](https://nextjs.org) frontend for MassFlow, the
-metabolomics batch-processing platform.
+**MassFlow AI** — metabolomics batch processing, made simple.
 
 `mf_app` is the browser-facing layer. It talks over HTTP to
 [mf_service](https://github.com/tarcis-io/mf_service) (`mf_service`), a thin

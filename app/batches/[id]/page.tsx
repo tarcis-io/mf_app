@@ -3,12 +3,20 @@ import { type ReactNode } from "react";
 
 import { auth } from "@/auth";
 import BatchDetailActions from "@/components/batch-detail-actions";
+import BatchFilesCard, {
+  type BatchFilesResult,
+} from "@/components/batch-files-card";
 import { StatusBadge } from "@/components/batch-status";
 import BatchesIcon from "@/components/batches-icon";
 import Card from "@/components/card";
 import LoggedInTemplate from "@/components/templates/logged-in-template";
 import { formatBatchDate } from "@/lib/format-batch-date";
-import { BatchNotFoundError, getBatch, type Batch } from "@/lib/mf-service";
+import {
+  BatchNotFoundError,
+  getBatch,
+  listBatchFiles,
+  type Batch,
+} from "@/lib/mf-service";
 
 /**
  * Render this route at request time, not as a prerendered static shell. The
@@ -47,9 +55,23 @@ export default async function BatchDetail({
     throw error;
   }
 
+  // Files load after (and independently of) the batch: the batch exists, so a
+  // files failure degrades the Files card to its error state rather than 404ing
+  // or throwing the whole page. A still-uploading batch simply lists fewer files.
+  let filesResult: BatchFilesResult;
+  try {
+    filesResult = { files: await listBatchFiles(userId, id) };
+  } catch (error) {
+    console.error("BatchDetail: failed to load batch files", error);
+    filesResult = { error: true };
+  }
+
   return (
     <LoggedInTemplate title={batch.name || "Batch"}>
-      <BatchCard batch={batch} />
+      <div className="flex flex-col gap-6">
+        <BatchCard batch={batch} />
+        <BatchFilesCard batchId={batch.id} result={filesResult} />
+      </div>
     </LoggedInTemplate>
   );
 }

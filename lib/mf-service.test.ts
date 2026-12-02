@@ -18,6 +18,7 @@ import {
   getBatch,
   getServiceInfo,
   listBatches,
+  listBatchFiles,
   renameBatch,
   summarizeBatches,
   type Batch,
@@ -311,6 +312,100 @@ describe("getBatch", () => {
 
     await expect(getBatch("user-123", "batch-1")).rejects.toThrow(/MF_SERVICE_URL/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("listBatchFiles", () => {
+  const FILES = [
+    {
+      filename: "mzmine_annotations.csv",
+      size: 20480,
+      content_type: "text/csv",
+      updated: "2026-01-15T09:30:05Z",
+    },
+  ];
+
+  beforeEach(() => {
+    vi.stubEnv("MF_SERVICE_URL", "https://mf-service.massflow.ai");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("GETs {MF_SERVICE_URL}/batches/{id}/files with X-User-Id, uncached", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(FILES), { status: 200 }));
+
+    await listBatchFiles("google-sub-123", "batch-1");
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://mf-service.massflow.ai/batches/batch-1/files");
+    expect(new Headers(init?.headers).get("X-User-Id")).toBe("google-sub-123");
+    expect(init?.cache).toBe("no-store");
+  });
+
+  it("url-encodes the batch id", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("[]", { status: 200 }));
+
+    await listBatchFiles("user-123", "a/b");
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://mf-service.massflow.ai/batches/a%2Fb/files",
+    );
+  });
+
+  it("returns the parsed file list on success", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(FILES), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const files = await listBatchFiles("user-123", "batch-1");
+    expect(files).toHaveLength(1);
+    expect(files[0]!.filename).toBe("mzmine_annotations.csv");
+    expect(files[0]!.size).toBe(20480);
+  });
+
+  it("returns an empty array for a batch with no stored files yet", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("[]", { status: 200 }),
+    );
+    await expect(listBatchFiles("user-123", "batch-1")).resolves.toEqual([]);
+  });
+
+  it("throws BatchNotFoundError on 404", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("", { status: 404 }),
+    );
+    await expect(
+      listBatchFiles("user-123", "missing"),
+    ).rejects.toBeInstanceOf(BatchNotFoundError);
+  });
+
+  it("throws when the body isn't a file array (shape guard)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify([{ nope: true }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await expect(listBatchFiles("user-123", "batch-1")).rejects.toThrow();
+  });
+
+  it("throws a generic error on other non-2xx", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("", { status: 500, statusText: "Internal Server Error" }),
+    );
+    const err = await listBatchFiles("user-123", "batch-1").catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(BatchNotFoundError);
+    expect((err as Error).message).toMatch(/500/);
   });
 });
 

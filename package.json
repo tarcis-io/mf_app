@@ -1,7 +1,7 @@
 {
   "name": "mf_app",
   "version": "0.1.0",
-  "description": "MassFlow AI — the Next.js frontend for MassFlow, the metabolomics batch-processing platform.",
+  "description": "Metabolomics batch processing, made simple.",
   "private": true,
   "scripts": {
     "setup": "node scripts/generate-env.mjs",

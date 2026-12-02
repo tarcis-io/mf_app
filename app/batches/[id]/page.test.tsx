@@ -21,14 +21,15 @@ vi.mock("@/components/templates/logged-in-template", () => ({
 // Stub both so the test drives rendering directly, without the Auth.js runtime
 // or a real network call (the client's fetch behavior is covered in
 // `lib/mf-service.test.ts`).
-const { auth, getBatch } = vi.hoisted(() => ({
+const { auth, getBatch, listBatchFiles } = vi.hoisted(() => ({
   auth: vi.fn(),
   getBatch: vi.fn(),
+  listBatchFiles: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/mf-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/mf-service")>();
-  return { ...actual, getBatch };
+  return { ...actual, getBatch, listBatchFiles };
 });
 
 // `notFound()` throws a sentinel in Next; model that so the test can assert the
@@ -48,6 +49,25 @@ vi.mock("@/components/batch-detail-actions", () => ({
     <div data-testid="detail-actions" data-batch-id={batch.id}>
       actions for {batch.name}
     </div>
+  ),
+}));
+
+// The Files card has its own tests; stub it to a marker that surfaces the batch
+// id and whether it received an error result, so this test just verifies the
+// page fetches files and wires the card.
+vi.mock("@/components/batch-files-card", () => ({
+  default: ({
+    batchId,
+    result,
+  }: {
+    batchId: string;
+    result: { error?: true; files?: unknown[] };
+  }) => (
+    <div
+      data-testid="files-card"
+      data-batch-id={batchId}
+      data-state={"error" in result ? "error" : "ok"}
+    />
   ),
 }));
 
@@ -79,6 +99,8 @@ async function renderPage(id = "batch-1") {
 beforeEach(() => {
   auth.mockResolvedValue({ user: { id: "user-123" } });
   getBatch.mockReset();
+  listBatchFiles.mockReset();
+  listBatchFiles.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -142,6 +164,29 @@ describe("BatchDetail page", () => {
     const actions = screen.getByTestId("detail-actions");
     expect(actions).toHaveAttribute("data-batch-id", "xyz-9");
     expect(actions).toHaveTextContent("Winter run");
+  });
+
+  it("fetches the batch files and renders the Files card with them", async () => {
+    getBatch.mockResolvedValue(makeBatch({ id: "xyz-9" }));
+    listBatchFiles.mockResolvedValue([]);
+
+    await renderPage("xyz-9");
+
+    expect(listBatchFiles).toHaveBeenCalledWith("user-123", "xyz-9");
+    const filesCard = screen.getByTestId("files-card");
+    expect(filesCard).toHaveAttribute("data-batch-id", "xyz-9");
+    expect(filesCard).toHaveAttribute("data-state", "ok");
+  });
+
+  it("passes an error result to the Files card if files fail to load (page still renders)", async () => {
+    getBatch.mockResolvedValue(makeBatch());
+    listBatchFiles.mockRejectedValue(new Error("mf_service GET .../files failed: 500"));
+
+    await renderPage();
+
+    // The batch card still renders; only the Files card gets the error result.
+    expect(screen.getByRole("heading", { level: 2, name: "Batch" })).toBeInTheDocument();
+    expect(screen.getByTestId("files-card")).toHaveAttribute("data-state", "error");
   });
 
   it("calls notFound() when mf_service returns 404 (absent/other user's batch)", async () => {
