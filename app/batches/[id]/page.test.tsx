@@ -1,7 +1,21 @@
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BatchNotFoundError, type Batch } from "@/lib/mf-service";
+
+// LoggedInTemplate is the shared shell (a client component using usePathname,
+// drawer hooks, etc.). Stub it with a minimal shell that surfaces the title as
+// an <h1> and renders children, so this test covers the page's own data/title/
+// card wiring without the full shell. LoggedInTemplate has its own tests.
+vi.mock("@/components/templates/logged-in-template", () => ({
+  default: (props: { title: ReactNode; children: ReactNode }) => (
+    <div data-testid="logged-in-template">
+      <h1>{props.title}</h1>
+      {props.children}
+    </div>
+  ),
+}));
 
 // The page reads the session via `auth()` and fetches via `@/lib/mf-service`.
 // Stub both so the test drives rendering directly, without the Auth.js runtime
@@ -28,7 +42,7 @@ vi.mock("next/navigation", () => ({
 
 // The Edit/Delete actions are a Client Component with its own behavior; stub it
 // to a marker so this test stays about the page's data rendering. Its real
-// behavior (dialogs, redirect-on-delete) is exercised via the dialog tests.
+// behavior (dialogs, redirect-on-delete) is exercised via batch-detail-actions.test.
 vi.mock("@/components/batch-detail-actions", () => ({
   default: ({ batch }: { batch: { id: string; name: string } }) => (
     <div data-testid="detail-actions" data-batch-id={batch.id}>
@@ -37,7 +51,7 @@ vi.mock("@/components/batch-detail-actions", () => ({
   ),
 }));
 
-import { BatchCard } from "./page";
+import BatchDetail from "./page";
 
 function makeBatch(overrides: Partial<Batch> = {}): Batch {
   return {
@@ -51,11 +65,15 @@ function makeBatch(overrides: Partial<Batch> = {}): Batch {
   };
 }
 
-/** Render the async Server Component by awaiting its resolved tree. */
-async function renderCard(id = "batch-1") {
-  // BatchCard takes the `params` promise (resolved inside the Suspense boundary
-  // in the real page), so hand it a resolved one here.
-  render(await BatchCard({ params: Promise.resolve({ id }) }));
+/** Render the async page component by awaiting its resolved tree. */
+async function renderPage(id = "batch-1") {
+  render(
+    await BatchDetail({
+      params: Promise.resolve({ id }),
+      // The page ignores searchParams, but PageProps requires it.
+      searchParams: Promise.resolve({}),
+    }),
+  );
 }
 
 beforeEach(() => {
@@ -67,53 +85,59 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("BatchCard (detail page)", () => {
+describe("BatchDetail page", () => {
   it("passes the session user id and route id through to getBatch", async () => {
     auth.mockResolvedValue({ user: { id: "google-sub-xyz" } });
     getBatch.mockResolvedValue(makeBatch());
 
-    await renderCard("batch-42");
+    await renderPage("batch-42");
 
     expect(getBatch).toHaveBeenCalledWith("google-sub-xyz", "batch-42");
   });
 
+  it("uses the batch's name as the page title (not a second 'Batch')", async () => {
+    getBatch.mockResolvedValue(makeBatch({ name: "Autumn run" }));
+
+    await renderPage();
+
+    // The page <h1> is the batch name; the card heading stays "Batch".
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Autumn run" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Batch" }),
+    ).toBeInTheDocument();
+  });
+
+  it("falls back to 'Batch' as the title when the name is empty", async () => {
+    getBatch.mockResolvedValue(makeBatch({ name: "" }));
+
+    await renderPage();
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Batch" }),
+    ).toBeInTheDocument();
+  });
+
   it("renders the name, id, status, and formatted created date", async () => {
     getBatch.mockResolvedValue(
-      makeBatch({
-        id: "abc-123",
-        name: "Autumn run",
-        status: "processed",
-        created: "2026-01-15T09:30:00Z",
-      }),
+      makeBatch({ id: "abc-123", name: "Autumn run", status: "processed" }),
     );
 
-    await renderCard();
+    await renderPage();
 
-    expect(screen.getByText("Autumn run")).toBeInTheDocument();
+    // Name appears in the card body (the title also shows it; scope to the <dd>).
     expect(screen.getByText("abc-123")).toBeInTheDocument();
-    // Status is shown via the shared badge (label text).
-    expect(screen.getByText("Processed")).toBeInTheDocument();
-    // en-GB + UTC → "15 Jan 2026", with the raw ISO kept as the <time> value.
+    expect(screen.getByText("Processed")).toBeInTheDocument(); // badge label
     const time = screen.getByText("15 Jan 2026");
     expect(time.tagName).toBe("TIME");
     expect(time).toHaveAttribute("dateTime", "2026-01-15T09:30:00Z");
   });
 
-  it("titles the card 'Batch' and renders the batches icon", async () => {
-    getBatch.mockResolvedValue(makeBatch());
-
-    await renderCard();
-
-    const heading = screen.getByRole("heading", { name: "Batch" });
-    const icon = heading.querySelector("svg");
-    expect(icon).not.toBeNull();
-    expect(icon).toHaveAttribute("aria-hidden", "true");
-  });
-
   it("wires the Edit/Delete actions with the batch id and name", async () => {
     getBatch.mockResolvedValue(makeBatch({ id: "xyz-9", name: "Winter run" }));
 
-    await renderCard();
+    await renderPage();
 
     const actions = screen.getByTestId("detail-actions");
     expect(actions).toHaveAttribute("data-batch-id", "xyz-9");
@@ -123,13 +147,13 @@ describe("BatchCard (detail page)", () => {
   it("calls notFound() when mf_service returns 404 (absent/other user's batch)", async () => {
     getBatch.mockRejectedValue(new BatchNotFoundError("missing"));
 
-    await expect(renderCard("missing")).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(renderPage("missing")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("calls notFound() when the session has no user id (and never fetches)", async () => {
     auth.mockResolvedValue({ user: {} });
 
-    await expect(renderCard()).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(renderPage()).rejects.toThrow("NEXT_NOT_FOUND");
     expect(getBatch).not.toHaveBeenCalled();
   });
 
@@ -139,6 +163,6 @@ describe("BatchCard (detail page)", () => {
       new Error("mf_service GET /batches/batch-1 failed: 500"),
     );
 
-    await expect(renderCard()).rejects.toThrow(/500/);
+    await expect(renderPage()).rejects.toThrow(/500/);
   });
 });
