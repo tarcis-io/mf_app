@@ -1095,6 +1095,92 @@ describe("service-to-service auth (Google ID token via metadata server)", () => 
     }
   });
 
+  // The 422-auth contract — every per-user batch endpoint sends the prod OIDC
+  // token — was proven above only for listBatches/createBatch/getServiceInfo.
+  // Pin it for the remaining read/write callers too, so dropping authHeaders()
+  // from any one of them (e.g. in a refactor) fails loudly here.
+  it.each([
+    [
+      "getBatch",
+      (m: Awaited<ReturnType<typeof freshModule>>) =>
+        m.getBatch("user-123", "batch-1"),
+      () => new Response(JSON.stringify(makeBatch()), { status: 200 }),
+    ],
+    [
+      "listBatchFiles",
+      (m: Awaited<ReturnType<typeof freshModule>>) =>
+        m.listBatchFiles("user-123", "batch-1"),
+      () => new Response(JSON.stringify([]), { status: 200 }),
+    ],
+    [
+      "renameBatch",
+      (m: Awaited<ReturnType<typeof freshModule>>) =>
+        m.renameBatch("user-123", "batch-1", "New name"),
+      () => new Response(JSON.stringify(makeBatch()), { status: 200 }),
+    ],
+    [
+      "deleteBatch",
+      (m: Awaited<ReturnType<typeof freshModule>>) =>
+        m.deleteBatch("user-123", "batch-1"),
+      () => new Response(null, { status: 204 }),
+    ],
+  ])(
+    "attaches the Bearer token in production on %s",
+    async (_name, call, serviceResponse) => {
+      vi.stubEnv("NODE_ENV", "production");
+      const mod = await freshModule();
+
+      const token = makeJwt();
+      const fetchMock = stubFetch(token, serviceResponse);
+
+      await call(mod);
+
+      const serviceCall = fetchMock.mock.calls.find(
+        ([input]) => !isMetadataCall(input),
+      )!;
+      const headers = new Headers(serviceCall[1]?.headers);
+      expect(headers.get("Authorization")).toBe(`Bearer ${token}`);
+      expect(headers.get("X-User-Id")).toBe("user-123");
+    },
+  );
+
+  // The download fetchers go through `fetchBatchDownload`, which is never tested
+  // in production elsewhere — and it's the one call site that both must attach
+  // the prod token AND deliberately omits the abort timeout (a large file/zip can
+  // run longer than REQUEST_TIMEOUT_MS; aborting mid-stream would truncate it).
+  it.each([
+    [
+      "fetchBatchFile",
+      (m: Awaited<ReturnType<typeof freshModule>>) =>
+        m.fetchBatchFile("user-123", "batch-1", "results.csv"),
+    ],
+    [
+      "fetchBatchArchive",
+      (m: Awaited<ReturnType<typeof freshModule>>) =>
+        m.fetchBatchArchive("user-123", "batch-1"),
+    ],
+  ])(
+    "attaches the Bearer token in production on %s (download proxy)",
+    async (_name, call) => {
+      vi.stubEnv("NODE_ENV", "production");
+      const mod = await freshModule();
+
+      const token = makeJwt();
+      const fetchMock = stubFetch(token, () =>
+        new Response("file-bytes", { status: 200 }),
+      );
+
+      await call(mod);
+
+      const serviceCall = fetchMock.mock.calls.find(
+        ([input]) => !isMetadataCall(input),
+      )!;
+      const headers = new Headers(serviceCall[1]?.headers);
+      expect(headers.get("Authorization")).toBe(`Bearer ${token}`);
+      expect(headers.get("X-User-Id")).toBe("user-123");
+    },
+  );
+
   it("fails the request (and never calls mf_service) when the metadata server errors in production", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const { listBatches } = await freshModule();
@@ -1279,4 +1365,38 @@ describe("service-to-service auth (Google ID token via metadata server)", () => 
       `Bearer ${opaqueToken}`,
     );
   });
+
+  // Regression guard for the deliberate design: the download fetchers must NOT
+  // pass an AbortSignal (every other call caps itself with AbortSignal.timeout,
+  // but a large file/zip can legitimately exceed REQUEST_TIMEOUT_MS and aborting
+  // mid-stream would truncate the download). They stay uncached all the same.
+  it.each([
+    [
+      "fetchBatchFile",
+      (m: Awaited<ReturnType<typeof freshModule>>) =>
+        m.fetchBatchFile("user-123", "batch-1", "results.csv"),
+    ],
+    [
+      "fetchBatchArchive",
+      (m: Awaited<ReturnType<typeof freshModule>>) =>
+        m.fetchBatchArchive("user-123", "batch-1"),
+    ],
+  ])(
+    "does not time out %s (no abort signal), but stays uncached",
+    async (_name, call) => {
+      // Non-production, so no metadata/token round-trip — isolate the fetch init.
+      vi.stubEnv("NODE_ENV", "development");
+      const mod = await freshModule();
+
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response("file-bytes", { status: 200 }));
+
+      await call(mod);
+
+      const init = fetchMock.mock.calls[0]![1];
+      expect(init?.signal).toBeUndefined();
+      expect(init?.cache).toBe("no-store");
+    },
+  );
 });

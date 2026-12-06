@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   applyThemeChoice,
@@ -45,6 +45,35 @@ describe("readThemeChoice", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "solarized");
     expect(readThemeChoice()).toBe("system");
   });
+
+  it("falls back to 'system' when localStorage.getItem throws (private mode)", () => {
+    // Safari private mode and locked-down storage can make getItem throw; the
+    // read must degrade to the default rather than propagate the error.
+    const getItem = vi
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+      });
+
+    expect(readThemeChoice()).toBe("system");
+
+    getItem.mockRestore();
+  });
+
+  it("returns 'system' on the server (no window)", () => {
+    // In SSR there's no `window`; the helper must short-circuit to the default
+    // without touching storage. Delete the global for the duration of the call
+    // (jsdom defines it), then restore it.
+    const originalWindow = globalThis.window;
+    // @ts-expect-error — intentionally simulating a server environment.
+    delete globalThis.window;
+
+    try {
+      expect(readThemeChoice()).toBe("system");
+    } finally {
+      globalThis.window = originalWindow;
+    }
+  });
 });
 
 describe("applyThemeChoice", () => {
@@ -76,6 +105,36 @@ describe("applyThemeChoice", () => {
 
     applyThemeChoice("system");
     expect(readThemeChoice()).toBe("system");
+  });
+
+  it("still updates the attribute when persisting an explicit choice throws", () => {
+    // Persisting is best-effort: if setItem throws (quota/private mode), the
+    // attribute must still reflect the choice for the current session.
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("quota", "QuotaExceededError");
+      });
+
+    expect(() => applyThemeChoice("dark")).not.toThrow();
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+
+    setItem.mockRestore();
+  });
+
+  it("still clears the attribute when removing the key throws (System)", () => {
+    // Same best-effort contract for the System → remove path.
+    applyThemeChoice("dark");
+    const removeItem = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+      });
+
+    expect(() => applyThemeChoice("system")).not.toThrow();
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+
+    removeItem.mockRestore();
   });
 });
 
@@ -127,5 +186,56 @@ describe("subscribeThemeChoice", () => {
     unsubscribe();
     applyThemeChoice("light");
     expect(calls).toBe(2);
+  });
+
+  it("notifies on a cross-tab `storage` event for the theme key", () => {
+    // Another tab's write fires a native `storage` event (unlike same-tab
+    // writes). The subscriber must react so the radio re-reads the new choice.
+    let calls = 0;
+    const unsubscribe = subscribeThemeChoice(() => {
+      calls += 1;
+    });
+
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: THEME_STORAGE_KEY, newValue: "dark" }),
+    );
+    expect(calls).toBe(1);
+
+    unsubscribe();
+    // After unsubscribing, the listener is detached — no more callbacks.
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: THEME_STORAGE_KEY, newValue: "light" }),
+    );
+    expect(calls).toBe(1);
+  });
+
+  it("ignores a cross-tab `storage` event for an unrelated key", () => {
+    // Only our namespaced key (or a full clear) is relevant; a write to some
+    // other app key must not trigger a re-read.
+    let calls = 0;
+    const unsubscribe = subscribeThemeChoice(() => {
+      calls += 1;
+    });
+
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "some-other-key", newValue: "x" }),
+    );
+    expect(calls).toBe(0);
+
+    unsubscribe();
+  });
+
+  it("notifies on a full storage clear (`storage` event with a null key)", () => {
+    // `localStorage.clear()` in another tab dispatches a `storage` event whose
+    // `key` is null; treat it as "our value may have changed" and re-read.
+    let calls = 0;
+    const unsubscribe = subscribeThemeChoice(() => {
+      calls += 1;
+    });
+
+    window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    expect(calls).toBe(1);
+
+    unsubscribe();
   });
 });

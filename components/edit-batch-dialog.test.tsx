@@ -147,6 +147,71 @@ describe("EditBatchDialog", () => {
     expect(nameInput).not.toHaveAttribute("aria-invalid");
   });
 
+  it("re-prefills the name for a different batch and drops the old edit", () => {
+    const { rerender } = render(
+      <EditBatchDialog batch={BATCH} open onClose={vi.fn()} onDone={vi.fn()} />,
+    );
+
+    // Edit the first batch's name without submitting.
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Changed by user" },
+    });
+    expect(screen.getByLabelText("Name")).toHaveValue("Changed by user");
+
+    // Close, then reopen for a different batch (how the list drives it). The
+    // body is keyed on batch.id, so the new id remounts it with fresh state.
+    rerender(
+      <EditBatchDialog batch={BATCH} open={false} onClose={vi.fn()} onDone={vi.fn()} />,
+    );
+    rerender(
+      <EditBatchDialog
+        batch={{ id: "batch-2", name: "Summer run" }}
+        open
+        onClose={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    );
+
+    // Field re-prefills to the new batch's name; the prior edit doesn't survive.
+    expect(screen.getByLabelText("Name")).toHaveValue("Summer run");
+  });
+
+  it("clears a prior field error when reopened for another batch", async () => {
+    renameBatchAction.mockResolvedValue({
+      ok: false,
+      duplicate: true,
+      error: 'A batch named "Renamed" already exists.',
+    });
+    const { rerender } = render(
+      <EditBatchDialog batch={BATCH} open onClose={vi.fn()} onDone={vi.fn()} />,
+    );
+
+    // Fail a rename so the banner shows and the name is flagged invalid.
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+    submitForm();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+
+    // Close, then reopen for a different batch. The key-based remount must not
+    // carry the banner or the invalid marker into the new row's session.
+    rerender(
+      <EditBatchDialog batch={BATCH} open={false} onClose={vi.fn()} onDone={vi.fn()} />,
+    );
+    rerender(
+      <EditBatchDialog
+        batch={{ id: "batch-2", name: "Summer run" }}
+        open
+        onClose={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    const nameInput = screen.getByLabelText("Name");
+    expect(nameInput).not.toHaveAttribute("aria-invalid");
+    expect(nameInput).toHaveValue("Summer run");
+  });
+
   it("shows a generic error banner on a non-duplicate failure", async () => {
     renameBatchAction.mockResolvedValue({
       ok: false,

@@ -119,6 +119,103 @@ describe("StatusFilterSelect", () => {
     expect(trigger()).toHaveTextContent("Creating");
   });
 
+  it("supports keyboard: ArrowUp moves the active option up before committing", () => {
+    const onChange = vi.fn();
+    render(<Harness onChangeSpy={onChange} />);
+    open(); // opens with "All statuses" (index 0) active
+
+    const listbox = screen.getByRole("listbox");
+    fireEvent.keyDown(listbox, { key: "ArrowDown" }); // → "Creating" (1)
+    fireEvent.keyDown(listbox, { key: "ArrowDown" }); // → "Created" (2)
+    fireEvent.keyDown(listbox, { key: "ArrowUp" }); // back up → "Creating" (1)
+    fireEvent.keyDown(listbox, { key: "Enter" });
+
+    expect(onChange).toHaveBeenCalledWith("creating");
+    expect(trigger()).toHaveTextContent("Creating");
+  });
+
+  it("clamps at the top: ArrowUp from the first option stays on it", () => {
+    const onChange = vi.fn();
+    render(<Harness onChangeSpy={onChange} />);
+    open(); // opens with "All statuses" (index 0) active
+
+    const listbox = screen.getByRole("listbox");
+    // activedescendant exposes which option is active without committing.
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      screen.getByRole("option", { name: "All statuses" }).id,
+    );
+    fireEvent.keyDown(listbox, { key: "ArrowUp" }); // already at the top → no wrap
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      screen.getByRole("option", { name: "All statuses" }).id,
+    );
+
+    fireEvent.keyDown(listbox, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith(STATUS_FILTER_ALL);
+  });
+
+  it("supports keyboard: Home jumps to the first option, End to the last", () => {
+    const onChange = vi.fn();
+    render(<Harness initial="processing" onChangeSpy={onChange} />);
+    open(); // opens with "Processing" (index 3) active
+
+    const listbox = screen.getByRole("listbox");
+    fireEvent.keyDown(listbox, { key: "End" }); // → last option "Error" (5)
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      screen.getByRole("option", { name: "Error" }).id,
+    );
+    fireEvent.keyDown(listbox, { key: "Home" }); // → first option "All statuses" (0)
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      screen.getByRole("option", { name: "All statuses" }).id,
+    );
+
+    fireEvent.keyDown(listbox, { key: "Enter" }); // commits the Home target
+    expect(onChange).toHaveBeenCalledWith(STATUS_FILTER_ALL);
+    expect(trigger()).toHaveTextContent("All statuses");
+  });
+
+  it("supports keyboard: Space selects the active option (like Enter)", () => {
+    const onChange = vi.fn();
+    render(<Harness onChangeSpy={onChange} />);
+    open(); // opens with "All statuses" (index 0) active
+
+    const listbox = screen.getByRole("listbox");
+    fireEvent.keyDown(listbox, { key: "ArrowDown" }); // → "Creating"
+    fireEvent.keyDown(listbox, { key: " " }); // Space commits
+
+    expect(onChange).toHaveBeenCalledWith("creating");
+    expect(trigger()).toHaveTextContent("Creating");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("closes on Tab without committing a changed selection", () => {
+    const onChange = vi.fn();
+    render(<Harness initial="processed" onChangeSpy={onChange} />);
+    open(); // opens with "Processed" (index 4) active
+
+    const listbox = screen.getByRole("listbox");
+    fireEvent.keyDown(listbox, { key: "ArrowUp" }); // highlight "Processing" (3) but don't commit
+    fireEvent.keyDown(listbox, { key: "Tab" });
+
+    // Leaving via Tab commits nothing: no onChange, value stays "Processed".
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(trigger()).toHaveTextContent("Processed");
+  });
+
+  it("opens from the collapsed trigger via Enter / Space / ArrowDown", () => {
+    render(<Harness />);
+
+    // Each key is handled by the button's own onKeyDown → openList().
+    for (const key of ["Enter", " ", "ArrowDown"]) {
+      fireEvent.keyDown(trigger(), { key });
+      expect(trigger()).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      // Reset to collapsed for the next key (Escape closes and refocuses trigger).
+      fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+      expect(screen.queryByRole("listbox")).toBeNull();
+    }
+  });
+
   it("closes on Escape and returns focus to the trigger", () => {
     render(<Harness />);
     open();
