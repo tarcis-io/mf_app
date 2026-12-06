@@ -9,12 +9,14 @@ import {
 } from "vitest";
 
 import {
+  ANNOTATIONS_FILENAME,
   BATCH_FILE_FIELDS,
   BATCH_STATUSES,
   BatchNotFoundError,
   createBatch,
   deleteBatch,
   DuplicateBatchNameError,
+  fetchAnnotations,
   getBatch,
   getServiceInfo,
   listBatches,
@@ -485,6 +487,94 @@ describe("getServiceInfo", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
 
     await expect(getServiceInfo()).rejects.toThrow(/MF_SERVICE_URL/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("fetchAnnotations", () => {
+  beforeEach(() => {
+    vi.stubEnv("MF_SERVICE_URL", "https://mf-service.massflow.ai");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("GETs the annotations file for the batch with the X-User-Id header, uncached", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("a,b\n1,2", { status: 200 }));
+
+    await fetchAnnotations("google-sub-123", "batch-1");
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(
+      `https://mf-service.massflow.ai/batches/batch-1/files/${ANNOTATIONS_FILENAME}`,
+    );
+    expect(new Headers(init?.headers).get("X-User-Id")).toBe("google-sub-123");
+    expect(init?.cache).toBe("no-store");
+  });
+
+  it("returns the raw CSV text on success", async () => {
+    const csv = 'name,score\n"Alanine, L-",0.98';
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(csv, { status: 200, headers: { "Content-Type": "text/csv" } }),
+    );
+
+    await expect(fetchAnnotations("user-123", "batch-1")).resolves.toBe(csv);
+  });
+
+  it("caps the request with an abort signal (unlike the raw download fetchers)", async () => {
+    // Reading the whole body into a string is a bounded render-time read, so it
+    // keeps the standard timeout (the download fetchers deliberately omit it).
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("a,b\n1,2", { status: 200 }),
+    );
+
+    await fetchAnnotations("user-123", "batch-1");
+
+    expect(timeoutSpy).toHaveBeenCalledWith(5000);
+  });
+
+  it("encodes the batch id in the path", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("a\n1", { status: 200 }));
+
+    await fetchAnnotations("user-123", "a/b");
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      `https://mf-service.massflow.ai/batches/a%2Fb/files/${ANNOTATIONS_FILENAME}`,
+    );
+  });
+
+  it("throws BatchNotFoundError on 404 (batch or file absent)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("not found", { status: 404 }),
+    );
+
+    await expect(fetchAnnotations("user-123", "missing")).rejects.toBeInstanceOf(
+      BatchNotFoundError,
+    );
+  });
+
+  it("throws on any other non-2xx response", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("boom", { status: 500, statusText: "Internal Server Error" }),
+    );
+
+    await expect(fetchAnnotations("user-123", "batch-1")).rejects.toThrow(/500/);
+  });
+
+  it("throws when MF_SERVICE_URL is unset (never attempts the request)", async () => {
+    vi.stubEnv("MF_SERVICE_URL", undefined as unknown as string);
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    await expect(fetchAnnotations("user-123", "batch-1")).rejects.toThrow(
+      /MF_SERVICE_URL/,
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

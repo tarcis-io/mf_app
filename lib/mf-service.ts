@@ -450,6 +450,57 @@ export function fetchBatchArchive(
 }
 
 /**
+ * The stored filename of the mzmine annotations CSV — the file the detail page's
+ * Annotations table reads. Kept as a named constant (it matches the
+ * `mzmine_annotations` entry in {@link BATCH_FILE_FIELDS}) so the fetch below and
+ * the upload contract can't drift apart.
+ */
+export const ANNOTATIONS_FILENAME = "mzmine_annotations.csv";
+
+/**
+ * Fetch the raw text of a batch's annotations CSV via
+ * `GET /batches/{id}/files/{ANNOTATIONS_FILENAME}`, for the detail page's
+ * Annotations table to parse and render. Unlike the download fetchers this reads
+ * the whole body into a string, so it keeps the standard
+ * {@link REQUEST_TIMEOUT_MS} cap (the annotations file is small tabular data, not
+ * a large download). Throws {@link BatchNotFoundError} on `404` (batch absent, or
+ * the file not present — e.g. a batch that hasn't finished processing) and on any
+ * other non-2xx. (See the shared call conventions at the top of this module.)
+ */
+export async function fetchAnnotations(
+  userId: string,
+  id: string,
+): Promise<string> {
+  const base = baseUrl();
+  const auth = await authHeaders(base);
+  const response = await fetch(
+    `${base}/batches/${encodeURIComponent(id)}/files/${encodeURIComponent(
+      ANNOTATIONS_FILENAME,
+    )}`,
+    {
+      headers: {
+        ...auth,
+        "X-User-Id": userId,
+        Accept: "text/csv, text/plain, */*",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+  );
+
+  if (response.status === 404) {
+    throw new BatchNotFoundError(id);
+  }
+  if (!response.ok) {
+    throw new Error(
+      `mf_service GET /batches/${id}/files/${ANNOTATIONS_FILENAME} failed: ${response.status} ${response.statusText}`,
+    );
+  }
+
+  return response.text();
+}
+
+/**
  * The five files a new batch requires (one `multipart/form-data` part each) —
  * the single source of truth for the upload contract: the new-batch dialog
  * renders one input per entry and `createBatch` builds the body from it.

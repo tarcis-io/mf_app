@@ -22,15 +22,16 @@ vi.mock("@/components/templates/logged-in-template", () => ({
 // Stub both so the test drives rendering directly, without the Auth.js runtime
 // or a real network call (the client's fetch behavior is covered in
 // `lib/mf-service.test.ts`).
-const { auth, getBatch, listBatchFiles } = vi.hoisted(() => ({
+const { auth, getBatch, listBatchFiles, fetchAnnotations } = vi.hoisted(() => ({
   auth: vi.fn(),
   getBatch: vi.fn(),
   listBatchFiles: vi.fn(),
+  fetchAnnotations: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/mf-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/mf-service")>();
-  return { ...actual, getBatch, listBatchFiles };
+  return { ...actual, getBatch, listBatchFiles, fetchAnnotations };
 });
 
 // `notFound()` throws a sentinel in Next; model that so the test can assert the
@@ -72,6 +73,27 @@ vi.mock("@/components/batch-files-card", () => ({
   ),
 }));
 
+// The Annotations card has its own tests; stub it to a marker that surfaces the
+// result it received (error vs. the parsed header/row counts) so this test only
+// verifies the page's wiring: fetch+parse for a processed batch, nothing
+// otherwise.
+vi.mock("@/components/annotations-card", () => ({
+  default: ({
+    result,
+  }: {
+    result:
+      | { error: true }
+      | { header: string[]; rows: string[][] };
+  }) => (
+    <div
+      data-testid="annotations-card"
+      data-state={"error" in result ? "error" : "ok"}
+      data-cols={"error" in result ? "" : result.header.length}
+      data-rows={"error" in result ? "" : result.rows.length}
+    />
+  ),
+}));
+
 import BatchDetail from "./page";
 
 /** Render the async page component by awaiting its resolved tree. */
@@ -90,6 +112,8 @@ beforeEach(() => {
   getBatch.mockReset();
   listBatchFiles.mockReset();
   listBatchFiles.mockResolvedValue([]);
+  fetchAnnotations.mockReset();
+  fetchAnnotations.mockResolvedValue("compound,score\nAlanine,0.98");
 });
 
 afterEach(() => {
@@ -232,6 +256,71 @@ describe("BatchDetail page", () => {
     // The batch card still renders; only the Files card gets the error result.
     expect(screen.getByRole("heading", { level: 2, name: "Batch" })).toBeInTheDocument();
     expect(screen.getByTestId("files-card")).toHaveAttribute("data-state", "error");
+  });
+
+  it("fetches + parses annotations and renders the Annotations card for a processed batch", async () => {
+    getBatch.mockResolvedValue(makeBatch({ id: "p-1", status: "processed" }));
+    fetchAnnotations.mockResolvedValue(
+      "compound,score\nAlanine,0.98\nGlycine,0.91",
+    );
+
+    await renderPage("p-1");
+
+    expect(fetchAnnotations).toHaveBeenCalledWith("user-123", "p-1");
+    const card = screen.getByTestId("annotations-card");
+    expect(card).toHaveAttribute("data-state", "ok");
+    // The page parsed the CSV before handing it to the card: 2 columns, 2 rows.
+    expect(card).toHaveAttribute("data-cols", "2");
+    expect(card).toHaveAttribute("data-rows", "2");
+  });
+
+  it("renders the Annotations card after the Batch card and before the Files card", async () => {
+    getBatch.mockResolvedValue(makeBatch({ status: "processed" }));
+
+    await renderPage();
+
+    // Assert DOM order: batch detail card → annotations card → files card.
+    const batchHeading = screen.getByRole("heading", { level: 2, name: "Batch" });
+    const annotations = screen.getByTestId("annotations-card");
+    const files = screen.getByTestId("files-card");
+    // compareDocumentPosition: FOLLOWING (4) means the arg comes later in the DOM.
+    expect(
+      batchHeading.compareDocumentPosition(annotations) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      annotations.compareDocumentPosition(files) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it.each(["creating", "created", "processing", "error"] as const)(
+    "does not render the Annotations card (or fetch) for a %s batch",
+    async (status) => {
+      getBatch.mockResolvedValue(makeBatch({ status }));
+
+      await renderPage();
+
+      expect(screen.queryByTestId("annotations-card")).toBeNull();
+      expect(fetchAnnotations).not.toHaveBeenCalled();
+    },
+  );
+
+  it("passes an error result to the Annotations card if the fetch fails (page still renders)", async () => {
+    getBatch.mockResolvedValue(makeBatch({ status: "processed" }));
+    fetchAnnotations.mockRejectedValue(
+      new Error("mf_service GET .../files/mzmine_annotations.csv failed: 500"),
+    );
+
+    await renderPage();
+
+    // The batch + files cards still render; only the Annotations card degrades.
+    expect(screen.getByRole("heading", { level: 2, name: "Batch" })).toBeInTheDocument();
+    expect(screen.getByTestId("files-card")).toBeInTheDocument();
+    expect(screen.getByTestId("annotations-card")).toHaveAttribute(
+      "data-state",
+      "error",
+    );
   });
 
   it("calls notFound() when mf_service returns 404 (absent/other user's batch)", async () => {

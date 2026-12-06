@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { type ReactNode } from "react";
 
 import { auth } from "@/auth";
+import AnnotationsCard, {
+  type AnnotationsResult,
+} from "@/components/annotations-card";
 import BatchDetailActions from "@/components/batch-detail-actions";
 import BatchFilesCard, {
   type BatchFilesResult,
@@ -11,8 +14,10 @@ import BatchesIcon from "@/components/batches-icon";
 import Card from "@/components/card";
 import LoggedInTemplate from "@/components/templates/logged-in-template";
 import { formatBatchDate } from "@/lib/format-batch-date";
+import { parseCsv } from "@/lib/parse-csv";
 import {
   BatchNotFoundError,
+  fetchAnnotations,
   getBatch,
   listBatchFiles,
   type Batch,
@@ -66,10 +71,27 @@ export default async function BatchDetail({
     filesResult = { error: true };
   }
 
+  // Annotations only exist once processing is done, so fetch + parse them only
+  // for a `processed` batch (any other status renders no Annotations card at
+  // all). Like files, a failure degrades to the card's error state rather than
+  // throwing the page.
+  let annotationsResult: AnnotationsResult | null = null;
+  if (batch.status === "processed") {
+    try {
+      annotationsResult = parseCsv(await fetchAnnotations(userId, id));
+    } catch (error) {
+      console.error("BatchDetail: failed to load annotations", error);
+      annotationsResult = { error: true };
+    }
+  }
+
   return (
     <LoggedInTemplate title={batch.name || "Batch"}>
       <div className="flex flex-col gap-6">
         <BatchCard batch={batch} />
+        {annotationsResult ? (
+          <AnnotationsCard result={annotationsResult} />
+        ) : null}
         <BatchFilesCard batchId={batch.id} result={filesResult} />
       </div>
     </LoggedInTemplate>
