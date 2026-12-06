@@ -24,19 +24,7 @@ import {
   type Batch,
   type BatchFiles,
 } from "./mf-service";
-
-/** A batch with sensible defaults; override any field per test. */
-function makeBatch(overrides: Partial<Batch> = {}): Batch {
-  return {
-    id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
-    user_id: "user-123",
-    name: "Spring run",
-    created: "2026-01-15T09:30:00Z",
-    status: "created",
-    error_message: null,
-    ...overrides,
-  };
-}
+import { makeBatch } from "@/test/factories";
 
 describe("listBatches", () => {
   beforeEach(() => {

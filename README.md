@@ -138,21 +138,35 @@ in `lib/mf-service.ts` and
 
 ## Pages
 
-| Path          | Description                                                   | Access        |
-| ------------- | ------------------------------------------------------------- | ------------- |
-| `/api/auth/*` | Auth.js OAuth endpoints (sign in/out, callback, session).     | Public        |
-| `/login`      | Login page.                                                   | Public        |
-| `/`           | Home page.                                                    | Authenticated |
-| `/about`      | About page.                                                   | Authenticated |
-| `/batches`    | Batches page.                                                 | Authenticated |
+| Path            | Description                                                 | Access        |
+| --------------- | ----------------------------------------------------------- | ------------- |
+| `/api/auth/*`   | Auth.js OAuth endpoints (sign in/out, callback, session).   | Public        |
+| `/login`        | Login page.                                                 | Public        |
+| `/`             | Home page.                                                  | Authenticated |
+| `/about`        | About page.                                                 | Authenticated |
+| `/batches`      | Batches page.                                               | Authenticated |
 | `/batches/<id>` | Batch detail page (name, id, status, created; edit/delete). | Authenticated |
-| `/settings`   | Settings page.                                                | Authenticated |
+| `/settings`     | Settings page.                                              | Authenticated |
 
-All routes except `/login` require an authenticated session; unauthenticated
+All page routes except `/login` require an authenticated session; unauthenticated
 requests are redirected to `/login` by the proxy (see
 [Authentication](#authentication) and `proxy.ts`). Logged-in pages share a
 common shell via the `LoggedInTemplate` component — see [Layout](#layout)
 below.
+
+The batch detail page's Files card also links to two **download proxy** Route
+Handlers that stream a file (or a zip of all files) from `mf_service` back to the
+browser — the browser can't call `mf_service` directly, since the `X-User-Id` and
+production OIDC token are server-only (see [Backend](#backend)):
+
+| Route                                   | Description                            | Access        |
+| --------------------------------------- | -------------------------------------- | ------------- |
+| `/api/batches/<id>/files/<filename>`    | Download one stored file.              | Authenticated |
+| `/api/batches/<id>/files/archive`       | Download all of a batch's files (zip). | Authenticated |
+
+These end in a file extension, so the `proxy.ts` matcher deliberately **skips**
+them — each handler is therefore its own auth boundary and checks the session
+itself (returning `401` when anonymous), rather than relying on the proxy.
 
 Two full-page error states are not routes but render for any path: a **404**
 (`app/not-found.tsx`, shown for unmatched routes) and a **generic error**
@@ -179,121 +193,23 @@ environment. Test files live next to the code they cover as `*.test.tsx`.
 
 ## Layout
 
-```
-mf_app/                                    # repository root
-├── package.json
-├── pnpm-workspace.yaml
-├── .nvmrc                                 # Node version for local dev (matches the Dockerfile)
-├── next.config.ts                         # Next.js config (Turbopack + Tailwind)
-├── tsconfig.json                          # path alias: "@/*" -> "./*"
-├── eslint.config.mjs
-├── vitest.config.ts                       # test runner config (jsdom + "@/*" alias)
-├── vitest.setup.ts                        # global test setup (jest-dom matchers)
-├── auth.ts                                # Auth.js (NextAuth) config + authorized/session callbacks
-├── auth.test.ts                           # tests for the authorized + session callbacks
-├── env.ts                                 # fail-fast validation of required env vars
-├── env.test.ts
-├── proxy.ts                               # route protection (Next 16 proxy); CSP lives in lib/content-security-policy.ts
-├── proxy.test.ts
-├── .env.example                           # template for required env vars
-├── DEPLOYMENT.md                          # Cloud Run deployment guide (env contract, OAuth)
-├── README.md
-├── scripts/
-│   ├── generate-env.mjs                   # `pnpm setup`: scaffold a ready-to-run .env.local (AUTH_SECRET + dev-login)
-│   └── generate-env.test.ts
-├── test/
-│   ├── colors.ts                          # shared test helper: hex↔rgb() color-mix assertions
-│   └── matchmedia.ts                      # shared test helper: controllable matchMedia stub
-├── types/
-│   └── next-auth.d.ts                     # Auth.js type augmentation (session.user.id)
-├── lib/
-│   ├── mf-service.ts                      # server-side mf_service client (batches, /version) + summary helper
-│   ├── mf-service.test.ts
-│   ├── user-batches.ts                    # shared loader: session → listBatches → {batches}|{error} (home + /batches cards)
-│   ├── user-batches.test.ts
-│   ├── format-batch-date.ts               # shared server-side created-date formatter (list + detail page), hydration-safe
-│   ├── content-security-policy.ts         # the CSP (canonical home); imported by next.config.ts, survives App Hosting's config rewrite
-│   ├── content-security-policy.test.ts
-│   ├── app-info.ts                        # app identity single source of truth (name/version/URL/repos)
-│   ├── app-info.test.ts
-│   ├── theme.ts                           # theme preference: storage key, init script, apply/read helpers
-│   └── theme.test.ts
-├── public/
-│   └── logo.svg                           # wordmark logo (login page + drawer)
-├── components/
-│   ├── card.tsx                           # shared card shell (icon + title, optional actions/footer)
-│   ├── card.test.tsx
-│   ├── dialog.tsx                         # shared modal built on <dialog> (backdrop/Escape to close)
-│   ├── dialog.test.tsx
-│   ├── dialog-parts.tsx                   # shared dialog footer/buttons/error-banner primitives
-│   ├── dialog-parts.test.tsx
-│   ├── batch-status.tsx                   # status labels + colors + StatusBadge (shared by card & list)
-│   ├── batch-status.test.tsx
-│   ├── batches-icon.tsx                   # shared "batches" glyph (drawer link + card title)
-│   ├── batches-icon.test.tsx
-│   ├── batches-card.tsx                   # home-page card: batch total + per-status counts
-│   ├── batches-card.test.tsx
-│   ├── batches-card-error.tsx             # shared "couldn't load batches" body (both batches cards)
-│   ├── batches-card-error.test.tsx
-│   ├── batches-list-card.tsx              # /batches card: server fetch + sort, hosts the "+ New" dialog
-│   ├── batches-list-card.test.tsx
-│   ├── batches-list.tsx                   # client list: name/status filters + per-row edit/delete; rows link to /batches/<id>
-│   ├── batches-list.test.tsx
-│   ├── batch-detail-actions.tsx           # detail page's edit/delete (reuses the dialogs); delete redirects to /batches
-│   ├── batch-detail-actions.test.tsx
-│   ├── new-batch-dialog.tsx               # "+ New" trigger + create-batch form (5 file uploads)
-│   ├── new-batch-dialog.test.tsx
-│   ├── edit-batch-dialog.tsx              # rename-batch dialog
-│   ├── edit-batch-dialog.test.tsx
-│   ├── delete-batch-dialog.tsx            # delete-batch confirmation dialog
-│   ├── delete-batch-dialog.test.tsx
-│   ├── neural-network-background.tsx      # decorative animated login backdrop
-│   ├── neural-network-background.test.tsx
-│   ├── error-page.tsx                     # shared centered layout for 404 / 500
-│   ├── error-page.test.tsx
-│   ├── user-label.tsx                     # signed-in user's name/email (header)
-│   ├── user-label.test.tsx
-│   ├── theme-radio.tsx                    # Settings theme selector (System/Light/Dark)
-│   ├── theme-radio.test.tsx
-│   └── templates/
-│       ├── logged-in-template.tsx         # server shell: reads session, composes AppShell
-│       ├── logged-in-template.test.tsx
-│       ├── app-shell.tsx                  # client chrome: fixed header, nav drawer, scrollable main
-│       ├── app-shell.hooks.ts             # drawer drag-to-close + dismiss/scroll-lock hooks
-│       ├── app-shell.hooks.test.tsx
-│       └── app-shell.test.tsx
-└── app/
-    ├── layout.tsx                         # root layout (fonts, metadata, viewport)
-    ├── globals.css                        # Tailwind entrypoint + theme tokens
-    ├── actions.ts                         # server actions (sign-in, sign-out)
-    ├── actions.test.ts
-    ├── not-found.tsx                      # 404 page (unmatched routes)
-    ├── not-found.test.tsx
-    ├── error.tsx                          # generic error boundary (client)
-    ├── error.test.tsx
-    ├── favicon.ico
-    ├── icon.svg
-    ├── icon.png
-    ├── apple-icon.png
-    ├── page.tsx                           # "/" — home page (logged-in)
-    ├── page.test.tsx
-    ├── api/
-    │   └── auth/[...nextauth]/route.ts    # Auth.js OAuth endpoints
-    ├── login/
-    │   ├── page.tsx                       # "/login" — login page
-    │   └── page.test.tsx
-    ├── about/
-    │   ├── page.tsx                       # "/about" — about page
-    │   └── page.test.tsx
-    ├── batches/
-    │   ├── page.tsx                       # "/batches" — batches page
-    │   ├── page.test.tsx
-    │   ├── actions.ts                     # server actions: create / rename / delete a batch
-    │   └── actions.test.ts
-    └── settings/
-        ├── page.tsx                       # "/settings" — settings page
-        └── page.test.tsx
-```
+The repository root holds the framework and tooling config (`next.config.ts`,
+`tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts` + `vitest.setup.ts`) and
+the three server-side entry modules — `auth.ts` (Auth.js config and the
+`authorized`/`session`/`jwt` callbacks), `env.ts` (fail-fast validation of
+required env vars), and `proxy.ts` (route protection; the CSP lives in
+`lib/content-security-policy.ts`). Everything else is organized by directory:
+
+| Directory     | Contents                                                                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`        | App Router routes (see [Pages](#pages)), plus the root `layout.tsx`, `globals.css`, the `error`/`not-found` boundaries, and the server actions colocated with them.                                                 |
+| `components/` | React components — shared primitives (`card`, `dialog`, `dialog-parts`), the batch features (cards, list, the new/edit/delete dialogs), and `templates/` (the logged-in shell: `logged-in-template` → `app-shell`). |
+| `lib/`        | Framework-agnostic logic — `mf-service` (the server-side backend client), `user-batches`, `content-security-policy`, `app-info`, `theme`, `format-batch-date`, `download-proxy`.                                    |
+| `scripts/`    | `generate-env.mjs` (`pnpm setup`).                                                                                                                                                                                  |
+| `test/`       | Shared test helpers (`factories`, `mocks`, `colors`, `matchmedia`).                                                                                                                                                 |
+| `types/`      | `next-auth.d.ts` (Auth.js type augmentation for `session.user.id`).                                                                                                                                                 |
+
+Tests live beside the code they cover as `*.test.ts(x)`.
 
 This uses the Next.js **App Router** (`app/`). Routes map to folders:
 `app/page.tsx` is `/`, `app/login/page.tsx` is `/login`. New logged-in pages

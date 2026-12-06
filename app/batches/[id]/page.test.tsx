@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BatchNotFoundError, type Batch } from "@/lib/mf-service";
+import { BatchNotFoundError } from "@/lib/mf-service";
+import { makeBatch } from "@/test/factories";
 
 // LoggedInTemplate is the shared shell (a client component using usePathname,
 // drawer hooks, etc.). Stub it with a minimal shell that surfaces the title as
@@ -72,18 +73,6 @@ vi.mock("@/components/batch-files-card", () => ({
 }));
 
 import BatchDetail from "./page";
-
-function makeBatch(overrides: Partial<Batch> = {}): Batch {
-  return {
-    id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
-    user_id: "user-123",
-    name: "Spring run",
-    created: "2026-01-15T09:30:00Z",
-    status: "created",
-    error_message: null,
-    ...overrides,
-  };
-}
 
 /** Render the async page component by awaiting its resolved tree. */
 async function renderPage(id = "batch-1") {

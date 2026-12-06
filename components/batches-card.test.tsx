@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Batch } from "@/lib/mf-service";
+import { makeBatch } from "@/test/factories";
 
 // The card reads the session via `auth()` and fetches via `@/lib/mf-service`.
 // Both are stubbed here so the test drives the card's rendering directly,
@@ -23,36 +23,13 @@ vi.mock("@/lib/mf-service", async (importOriginal) => {
 
 // next/link's real click handler hands off to the App Router, which isn't wired
 // up in jsdom. The card only needs Link to render an anchor with its href (the
-// "View all batches" action), so stub it with a plain anchor (same approach as
-// the other component tests).
-vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    href: string;
-  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  ),
+// "View all batches" action), so stub it with the shared plain-anchor mock.
+vi.mock("next/link", async () => ({
+  default: (await import("@/test/mocks")).LinkMock,
 }));
 
 import { STATUS_COLORS, STATUS_LABELS } from "./batch-status";
 import BatchesCard from "./batches-card";
-
-function makeBatch(status: Batch["status"]): Batch {
-  return {
-    id: crypto.randomUUID(),
-    user_id: "user-123",
-    name: "run",
-    created: "2026-01-15T09:30:00Z",
-    status,
-    error_message: null,
-  };
-}
 
 /** Render the async Server Component by awaiting its resolved tree. */
 async function renderCard() {
@@ -80,11 +57,11 @@ describe("BatchesCard", () => {
 
   it("shows the total and a breakdown of all five statuses", async () => {
     listBatches.mockResolvedValue([
-      makeBatch("created"),
-      makeBatch("created"),
-      makeBatch("processing"),
-      makeBatch("processed"),
-      makeBatch("error"),
+      makeBatch({ status: "created" }),
+      makeBatch({ status: "created" }),
+      makeBatch({ status: "processing" }),
+      makeBatch({ status: "processed" }),
+      makeBatch({ status: "error" }),
     ]);
 
     await renderCard();
@@ -115,14 +92,17 @@ describe("BatchesCard", () => {
   });
 
   it("uses the singular 'batch' when the total is exactly one", async () => {
-    listBatches.mockResolvedValue([makeBatch("created")]);
+    listBatches.mockResolvedValue([makeBatch({ status: "created" })]);
 
     await renderCard();
 
     expect(screen.getByText("batch total")).toBeInTheDocument();
   });
 
-  it("shows an error state (not a throw) when the service call fails", async () => {
+  it("shows an error state (not a throw) when batch loading fails", async () => {
+    // The card renders the shared error body for any failed load. The specific
+    // failure branches (service throws, missing session) are covered once in
+    // `lib/user-batches.test.ts`; here we only assert the card's own rendering.
     listBatches.mockRejectedValue(new Error("mf_service GET /batches failed: 500"));
 
     await renderCard();
@@ -132,16 +112,6 @@ describe("BatchesCard", () => {
     ).toBeInTheDocument();
     // The title still renders — only the body degrades.
     expect(screen.getByRole("heading", { name: "Batches" })).toBeInTheDocument();
-  });
-
-  it("shows the error state when the session has no user id", async () => {
-    auth.mockResolvedValue({ user: {} });
-
-    await renderCard();
-
-    expect(screen.getByText(/couldn't load batches/i)).toBeInTheDocument();
-    // We don't even attempt the fetch without an id.
-    expect(listBatches).not.toHaveBeenCalled();
   });
 
   it("renders the batches icon in the card title", async () => {
@@ -159,7 +129,7 @@ describe("BatchesCard", () => {
   });
 
   it("renders a colored indicator dot for every status", async () => {
-    listBatches.mockResolvedValue([makeBatch("created")]);
+    listBatches.mockResolvedValue([makeBatch({ status: "created" })]);
 
     await renderCard();
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Batch } from "@/lib/mf-service";
+import { makeBatch } from "@/test/factories";
 
 // loadUserBatches reads the session via `auth()` and fetches via `listBatches`.
 // Stub both so we test the helper's own orchestration (session check, error
@@ -17,17 +17,6 @@ vi.mock("@/lib/mf-service", async (importOriginal) => {
 });
 
 import { loadUserBatches } from "./user-batches";
-
-function makeBatch(): Batch {
-  return {
-    id: "b1",
-    user_id: "user-123",
-    name: "run",
-    created: "2026-01-15T09:30:00Z",
-    status: "created",
-    error_message: null,
-  };
-}
 
 beforeEach(() => {
   auth.mockReset();

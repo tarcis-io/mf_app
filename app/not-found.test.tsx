@@ -3,19 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 // Stub next/link to a plain anchor (App Router navigation isn't wired up in
 // jsdom); we only assert the href.
-vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    href: string;
-  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  ),
+vi.mock("next/link", async () => ({
+  default: (await import("@/test/mocks")).LinkMock,
 }));
 
 import NotFound from "./not-found";

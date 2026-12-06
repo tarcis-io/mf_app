@@ -4,19 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 // next/link's real click handler hands off to the App Router, which isn't wired
 // up in jsdom. The shared error shell only needs Link to render an anchor with
 // its href, so stub it with a plain anchor (same approach as app-shell.test).
-vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    href: string;
-  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  ),
+vi.mock("next/link", async () => ({
+  default: (await import("@/test/mocks")).LinkMock,
 }));
 
 import ErrorPage from "./error-page";

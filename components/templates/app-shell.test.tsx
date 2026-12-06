@@ -44,14 +44,8 @@ vi.mock("next/link", () => ({
 
 // next/image likewise renders a plain <img> with props forwarded, which is all
 // the brand logo assertion needs.
-vi.mock("next/image", () => ({
-  default: ({
-    alt = "",
-    ...rest
-  }: React.ImgHTMLAttributes<HTMLImageElement>) => (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img alt={alt} {...rest} />
-  ),
+vi.mock("next/image", async () => ({
+  default: (await import("@/test/mocks")).ImageMock,
 }));
 
 // The sign-out form uses a Server Action; stub it to a no-op so submitting the

@@ -14,7 +14,7 @@
 #   docker buildx imagetools inspect node:26-slim --format '{{.Manifest.Digest}}'
 ARG NODE_VERSION=26
 ARG NODE_DIGEST=sha256:0c6375bcc1ee170c22bd04e11b7c1ff9afc3bb16a865a2629308ceb4b72380ff
-ARG PNPM_VERSION=12.21.0
+ARG PNPM_VERSION=12.26.0
 
 # ---- deps: install production + dev deps (dev needed to build) ----
 FROM node:${NODE_VERSION}-slim@${NODE_DIGEST} AS deps

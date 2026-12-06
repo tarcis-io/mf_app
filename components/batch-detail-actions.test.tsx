@@ -8,10 +8,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Stub the two reused dialogs so this test is about the wrapper's own logic
-// (which dialog opens, and what happens on each dialog's onDone) rather than the
-// dialogs' internals (covered in their own tests). Each stub renders only while
-// `open`, exposes the batch it was handed, and surfaces `onDone`/`onClose` as
-// buttons the test can click to simulate a completed action.
+// (which dialog opens, what `batch` it's handed, and what happens on each
+// dialog's onDone) rather than the dialogs' internals (covered in their own
+// tests). Each stub renders the open dialog when `open`, and surfaces
+// `onDone`/`onClose` as buttons the test can click to simulate a completed
+// action. It ALSO renders an always-present probe reporting the `batch` prop
+// (via `data-batch` = the id, or "none" when null) regardless of `open`, so a
+// test can assert the wrapper detaches the batch on close — the unmount-driven
+// state reset the real dialogs rely on (see batch-detail-actions.tsx).
 vi.mock("@/components/edit-batch-dialog", () => ({
   default: ({
     batch,
@@ -22,14 +26,18 @@ vi.mock("@/components/edit-batch-dialog", () => ({
     open: boolean;
     onDone: () => void;
     onClose: () => void;
-  }) =>
-    open ? (
-      <div data-testid="edit-dialog" data-batch-id={batch?.id}>
-        <button type="button" onClick={onDone}>
-          edit-done
-        </button>
-      </div>
-    ) : null,
+  }) => (
+    <>
+      <div data-testid="edit-batch-prop" data-batch={batch?.id ?? "none"} />
+      {open ? (
+        <div data-testid="edit-dialog" data-batch-id={batch?.id}>
+          <button type="button" onClick={onDone}>
+            edit-done
+          </button>
+        </div>
+      ) : null}
+    </>
+  ),
 }));
 vi.mock("@/components/delete-batch-dialog", () => ({
   default: ({
@@ -41,14 +49,18 @@ vi.mock("@/components/delete-batch-dialog", () => ({
     open: boolean;
     onDone: () => void;
     onClose: () => void;
-  }) =>
-    open ? (
-      <div data-testid="delete-dialog" data-batch-id={batch?.id}>
-        <button type="button" onClick={onDone}>
-          delete-done
-        </button>
-      </div>
-    ) : null,
+  }) => (
+    <>
+      <div data-testid="delete-batch-prop" data-batch={batch?.id ?? "none"} />
+      {open ? (
+        <div data-testid="delete-dialog" data-batch-id={batch?.id}>
+          <button type="button" onClick={onDone}>
+            delete-done
+          </button>
+        </div>
+      ) : null}
+    </>
+  ),
 }));
 
 import BatchDetailActions from "./batch-detail-actions";
@@ -113,5 +125,42 @@ describe("BatchDetailActions", () => {
     // The detail route would 404 now, so the wrapper navigates to the list.
     expect(push).toHaveBeenCalledWith("/batches");
     expect(screen.queryByTestId("delete-dialog")).toBeNull();
+  });
+
+  // Regression: the dialogs reset their transient state (error banner, typed
+  // name) by unmounting their keyed body when `batch` goes null. Since this
+  // wrapper owns `open` as independent state while `batch` is always set, it
+  // must hand `null` to a closed dialog — otherwise a failed-action banner would
+  // linger into the next open. Assert the batch is detached whenever closed.
+  it("hands null to the edit dialog while closed, the batch only while open", () => {
+    render(<BatchDetailActions batch={BATCH} />);
+
+    const prop = () =>
+      screen.getByTestId("edit-batch-prop").getAttribute("data-batch");
+
+    expect(prop()).toBe("none"); // closed initially
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(prop()).toBe("batch-1"); // attached while open
+
+    fireEvent.click(screen.getByRole("button", { name: "edit-done" }));
+    expect(prop()).toBe("none"); // detached again on close → body unmounts
+  });
+
+  it("hands null to the delete dialog while closed, the batch only while open", () => {
+    render(<BatchDetailActions batch={BATCH} />);
+
+    const prop = () =>
+      screen.getByTestId("delete-batch-prop").getAttribute("data-batch");
+
+    expect(prop()).toBe("none");
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(prop()).toBe("batch-1");
+
+    // delete-done runs onDeleted, which sets deleteOpen=false (then navigates),
+    // so the dialog closes and the batch must detach.
+    fireEvent.click(screen.getByRole("button", { name: "delete-done" }));
+    expect(prop()).toBe("none");
   });
 });

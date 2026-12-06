@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Batch } from "@/lib/mf-service";
+import { makeBatch } from "@/test/factories";
 
 // The card reads the session via `auth()` and fetches via `@/lib/mf-service`.
 // Both are stubbed so the test drives rendering directly, without the Auth.js
@@ -22,18 +22,6 @@ vi.mock("@/lib/mf-service", async (importOriginal) => {
 });
 
 import BatchesListCard from "./batches-list-card";
-
-function makeBatch(overrides: Partial<Batch> = {}): Batch {
-  return {
-    id: crypto.randomUUID(),
-    user_id: "user-123",
-    name: "run",
-    created: "2026-01-15T09:30:00Z",
-    status: "created",
-    error_message: null,
-    ...overrides,
-  };
-}
 
 /** Render the async Server Component by awaiting its resolved tree. */
 async function renderCard() {
@@ -70,11 +58,12 @@ describe("BatchesListCard", () => {
 
   it("renders the batches, newest first, regardless of the service's order", async () => {
     // Deliberately out of order from the service; the card must sort by created
-    // descending before handing the list to the client component.
+    // descending before handing the list to the client component. Distinct ids
+    // so the rendered list's React keys (keyed by id) don't collide.
     listBatches.mockResolvedValue([
-      makeBatch({ name: "Middle", created: "2026-02-10T00:00:00Z" }),
-      makeBatch({ name: "Oldest", created: "2026-01-01T00:00:00Z" }),
-      makeBatch({ name: "Newest", created: "2026-03-20T00:00:00Z" }),
+      makeBatch({ id: "m", name: "Middle", created: "2026-02-10T00:00:00Z" }),
+      makeBatch({ id: "o", name: "Oldest", created: "2026-01-01T00:00:00Z" }),
+      makeBatch({ id: "n", name: "Newest", created: "2026-03-20T00:00:00Z" }),
     ]);
 
     await renderCard();
@@ -103,7 +92,10 @@ describe("BatchesListCard", () => {
     expect(screen.getByText(/don't have any batches yet/i)).toBeInTheDocument();
   });
 
-  it("shows an error state (not a throw) when the service call fails", async () => {
+  it("shows an error state (not a throw) when batch loading fails", async () => {
+    // The card renders the shared error body for any failed load. The specific
+    // failure branches (service throws, missing session) are covered once in
+    // `lib/user-batches.test.ts`; here we only assert the card's own rendering.
     listBatches.mockRejectedValue(new Error("mf_service GET /batches failed: 500"));
 
     await renderCard();
@@ -111,16 +103,6 @@ describe("BatchesListCard", () => {
     expect(screen.getByText(/couldn't load batches/i)).toBeInTheDocument();
     // The title still renders — only the body degrades.
     expect(screen.getByRole("heading", { name: "Batches" })).toBeInTheDocument();
-  });
-
-  it("shows the error state when the session has no user id", async () => {
-    auth.mockResolvedValue({ user: {} });
-
-    await renderCard();
-
-    expect(screen.getByText(/couldn't load batches/i)).toBeInTheDocument();
-    // We don't even attempt the fetch without an id.
-    expect(listBatches).not.toHaveBeenCalled();
   });
 
   it("renders the batches icon in the card title", async () => {

@@ -53,16 +53,19 @@ export default function BatchDetailActions({ batch }: { batch: EditableBatch }) 
         Delete
       </button>
 
-      {/* Reused list dialogs. `batch` is always set here (the page only renders
-          this component for an existing batch), so pass it directly. */}
+      {/* Reused list dialogs. Pass `batch` only while the dialog is open so its
+          keyed body unmounts on close and its transient state (a failed-action
+          error banner, a half-typed name) can't linger into the next open — the
+          reset trick the dialogs document relies on the batch becoming null,
+          which independent `open` state alone wouldn't trigger here. */}
       <EditBatchDialog
-        batch={batch}
+        batch={editOpen ? batch : null}
         open={editOpen}
         onClose={closeEdit}
         onDone={closeEdit}
       />
       <DeleteBatchDialog
-        batch={batch}
+        batch={deleteOpen ? batch : null}
         open={deleteOpen}
         onClose={closeDelete}
         onDone={onDeleted}

@@ -26,14 +26,8 @@ vi.mock("@/components/templates/logged-in-template", () => ({
 
 // next/image renders a plain <img> with props forwarded, which is all the
 // Application card's logo icon needs (same approach as app-shell's test).
-vi.mock("next/image", () => ({
-  default: ({
-    alt = "",
-    ...rest
-  }: React.ImgHTMLAttributes<HTMLImageElement>) => (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img alt={alt} {...rest} />
-  ),
+vi.mock("next/image", async () => ({
+  default: (await import("@/test/mocks")).ImageMock,
 }));
 
 // The Service/Engine cards fetch mf_service's /version via `getServiceInfo`.
