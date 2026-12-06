@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BatchNotFoundError } from "@/lib/mf-service";
@@ -143,6 +143,62 @@ describe("BatchDetail page", () => {
     const time = screen.getByText("15 Jan 2026");
     expect(time.tagName).toBe("TIME");
     expect(time).toHaveAttribute("dateTime", "2026-01-15T09:30:00Z");
+  });
+
+  it("shows the error message as its own field when the batch errored", async () => {
+    getBatch.mockResolvedValue(
+      makeBatch({
+        status: "error",
+        error_message: "Row 42: unmapped feature id.",
+      }),
+    );
+
+    await renderPage();
+
+    // The failure reason is rendered in the card body. (The word "Error" also
+    // appears as the status badge label, so assert via the unique message text
+    // and its surrounding <dt>/<dd> row rather than a bare getByText("Error").)
+    const message = screen.getByText("Row 42: unmapped feature id.");
+    expect(message).toBeInTheDocument();
+    // It sits in a labelled row: the row's <dt> reads "Error".
+    const row = message.closest("div")!;
+    expect(within(row).getByText("Error")).toBeInTheDocument();
+  });
+
+  it("omits the Error field for a non-error status (even if a message is present)", async () => {
+    // error_message is only meaningful on the "error" status; the card gates on
+    // the status, so a stray message on another status must not surface. (A
+    // non-error status also means no "Error" badge label, so a leaked row would
+    // be the only "Error" text — assert the message itself is absent.)
+    getBatch.mockResolvedValue(
+      makeBatch({ status: "processed", error_message: "stale value" }),
+    );
+
+    await renderPage();
+
+    expect(screen.queryByText("stale value")).toBeNull();
+    // And no "Error" text at all (neither a badge nor a row), since status is processed.
+    expect(screen.queryByText("Error")).toBeNull();
+  });
+
+  it("omits the Error field when an errored batch has no message", async () => {
+    // Defensive: status "error" but a null/empty message shouldn't render an
+    // empty row. The status badge still reads "Error", so "Error" appears
+    // exactly once (the badge) and NO row <dt> is labelled "Error".
+    getBatch.mockResolvedValue(
+      makeBatch({ status: "error", error_message: null }),
+    );
+
+    await renderPage();
+
+    // The only "Error" is the status badge (a <span>), not a row label.
+    const matches = screen.getAllByText("Error");
+    expect(matches).toHaveLength(1);
+    expect(matches[0]!.tagName).toBe("SPAN");
+    // No field row was added: nothing in the card is a <dt> reading "Error".
+    expect(
+      screen.queryByText("Error", { selector: "dt" }),
+    ).toBeNull();
   });
 
   it("wires the Edit/Delete actions with the batch id and name", async () => {

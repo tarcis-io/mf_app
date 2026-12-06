@@ -106,6 +106,16 @@ function BatchCard({ batch }: { batch: Batch }) {
             {formatBatchDate(batch.created)}
           </time>
         </Row>
+        {/* Surface mf_service's failure reason, but only for an errored batch
+            with a message (error_message is set only when status is "error";
+            guard both so a stray value on another status never shows). */}
+        {batch.status === "error" && batch.error_message ? (
+          <Row label="Error">
+            <span className="whitespace-pre-line break-words text-danger-text">
+              {batch.error_message}
+            </span>
+          </Row>
+        ) : null}
       </dl>
     </Card>
   );
