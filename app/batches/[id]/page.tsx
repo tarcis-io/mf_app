@@ -98,13 +98,13 @@ function BatchCard({ batch }: { batch: Batch }) {
         <Row label="ID">
           <span className="font-mono text-xs text-foreground/70">{batch.id}</span>
         </Row>
-        <Row label="Status">
-          <StatusBadge status={batch.status} />
-        </Row>
         <Row label="Created">
           <time dateTime={batch.created} className="text-foreground/80">
             {formatBatchDate(batch.created)}
           </time>
+        </Row>
+        <Row label="Status">
+          <StatusBadge status={batch.status} />
         </Row>
         {/* Surface mf_service's failure reason, but only for an errored batch
             with a message (error_message is set only when status is "error";
