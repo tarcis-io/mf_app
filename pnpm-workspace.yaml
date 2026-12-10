@@ -4,3 +4,7 @@ allowBuilds:
   esbuild: true
   sharp: false
   unrs-resolver: false
+minimumReleaseAgeExclude:
+  - '@types/node@26.6.12'
+  - jsdom@31.1.0
+  - lru-cache@11.6.0
