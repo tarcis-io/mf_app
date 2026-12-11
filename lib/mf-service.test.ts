@@ -8,6 +8,13 @@ import {
   type MockInstance,
 } from "vitest";
 
+// `authHeaders` awaits `connection()` on the production path (to mark the
+// token-cache's wall-clock read as request-time under Cache Components). The
+// real `connection()` throws when called outside a Next request scope, which
+// these direct-call tests are — so stub it to a resolved no-op, matching how it
+// behaves inside an actual request/render.
+vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
+
 import {
   BATCH_FILE_FIELDS,
   BATCH_STATUSES,

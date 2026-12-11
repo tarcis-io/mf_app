@@ -24,6 +24,8 @@
  *   - Server→server, so the browser CSP `connect-src` doesn't govern them.
  */
 
+import { connection } from "next/server";
+
 /**
  * Batch lifecycle states, from mf_service's `BatchStatus` enum, in lifecycle
  * order: upload (`creating` → `created`), processing (`processing` →
@@ -250,6 +252,17 @@ async function getIdToken(audience: string): Promise<string> {
  */
 async function authHeaders(audience: string): Promise<Record<string, string>> {
   if (!isProduction()) return {};
+
+  // The token cache reads the wall clock (`Date.now()`, to expire ~1h OIDC
+  // tokens). Under Cache Components that's an "unstable value" and throws during
+  // a prerender (`Date.now() while prerendering`, digest HANGING_PROMISE_REJECTION
+  // — seen on `/about`'s `getServiceInfo`). `connection()` marks this work as
+  // request-time: it stalls the prerender cleanly here (the caller's Suspense
+  // fallback shows, then the real value streams in) and allows the clock read at
+  // request time. Only on the production path — the one that mints tokens — so
+  // local dev is unaffected. Every caller runs in a request scope (Server
+  // Component/Action/Route Handler), where `connection()` is valid.
+  await connection();
 
   try {
     const token = await getIdToken(audience);
