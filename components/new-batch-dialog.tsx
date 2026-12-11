@@ -176,6 +176,9 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
           ref={nameRef}
           value={name}
           invalid={nameInvalid}
+          // Lock the inputs during the (multi-second, large) upload so the batch
+          // can't be edited out from under the in-flight request.
+          disabled={isPending}
           onChange={(next) => {
             setNameInvalid(false);
             setName(next);
@@ -191,6 +194,7 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
                 label={FILE_LABELS[f.key]}
                 accept={f.accept}
                 chosen={fileState[f.key]}
+                disabled={isPending}
                 onChange={(file) => onFileChange(f.key, f.accept, file)}
               />
             ))}
@@ -214,12 +218,15 @@ function NameField({
   ref,
   value,
   invalid = false,
+  disabled = false,
   onChange,
 }: {
   ref?: React.Ref<HTMLInputElement>;
   value: string;
   /** Marks the field invalid (e.g. the server rejected the name as a duplicate). */
   invalid?: boolean;
+  /** Disable editing while the create request is in flight. */
+  disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const id = useId();
@@ -239,10 +246,11 @@ function NameField({
         // Focus on open; the form mounts fresh each open, so this fires every time.
         autoFocus
         aria-invalid={invalid || undefined}
+        disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder="e.g. Spring run 2026"
-        className={`h-10 w-full rounded-lg border bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-foreground/40 focus-visible:ring-2 focus-visible:ring-primary ${
+        className={`h-10 w-full rounded-lg border bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-foreground/40 focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 ${
           invalid
             ? "border-danger focus-visible:border-danger"
             : "border-foreground/15 hover:border-foreground/25 focus-visible:border-foreground/25"
@@ -279,12 +287,15 @@ function FileField({
   label,
   accept,
   chosen,
+  disabled = false,
   onChange,
 }: {
   field: string;
   label: string;
   accept: string;
   chosen: { name: string; valid: boolean } | undefined;
+  /** Disable the picker while the create request is in flight. */
+  disabled?: boolean;
   onChange: (file: File | undefined) => void;
 }) {
   const id = useId();
@@ -306,8 +317,9 @@ function FileField({
         // readers announce it (otherwise it's just adjacent red text).
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? hintId : undefined}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.files?.[0] ?? undefined)}
-        className="block w-full cursor-pointer text-sm text-foreground/70 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-foreground/[.06] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground/80 hover:file:bg-foreground/[.1] focus-visible:outline-none"
+        className="block w-full cursor-pointer text-sm text-foreground/70 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-foreground/[.06] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground/80 hover:file:bg-foreground/[.1] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
       />
       {invalid ? (
         <span id={hintId} className="text-xs text-danger-text">

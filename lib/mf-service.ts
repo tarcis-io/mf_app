@@ -610,6 +610,11 @@ export class DuplicateBatchNameError extends Error {
  * mf_service field name and RENAMED to the {@link BATCH_FILE_FIELDS} filename —
  * the service keys stored files by these fixed names, not the user's. (See the
  * module's shared call conventions.)
+ *
+ * NOTE: no `AbortSignal.timeout` here — like the download fetchers, this is a
+ * large body transfer (up to {@link MAX_BATCH_UPLOAD_BYTES}). The standard 5s
+ * cap would abort a multi-second upload mid-flight, surfacing as a generic
+ * failure with nothing logged on mf_service (the body never finished arriving).
  */
 export async function createBatch(
   userId: string,
@@ -637,7 +642,6 @@ export async function createBatch(
     },
     body: form,
     cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (response.status === 409) {

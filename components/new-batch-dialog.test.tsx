@@ -399,6 +399,10 @@ describe("NewBatchDialog", () => {
     const submit = await screen.findByRole("button", { name: /creating/i });
     expect(submit).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    // The fields are locked too, so the batch can't be edited during the
+    // (multi-second) upload.
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(gnpsMergedInput()).toBeDisabled();
 
     // Resolve → the dialog closes.
     resolve({ ok: true });

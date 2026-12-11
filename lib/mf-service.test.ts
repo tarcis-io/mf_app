@@ -863,9 +863,12 @@ describe("createBatch", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("caps the request with a 5s abort signal like the other calls", async () => {
-    // Same cap as listBatches (abort-propagation is proven there); confirm this
-    // caller also requests the 5000ms signal and passes it to fetch.
+  it("does NOT time out the upload (no abort signal), but stays uncached", async () => {
+    // Unlike the small JSON calls, the upload is a large body transfer (up to
+    // MAX_BATCH_UPLOAD_BYTES). A 5s cap would abort a multi-second upload
+    // mid-flight — a silent failure with nothing logged on mf_service. So, like
+    // the download fetchers, createBatch omits the abort signal (it stays
+    // uncached all the same). Regression guard for exactly that bug.
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -873,8 +876,10 @@ describe("createBatch", () => {
 
     await createBatch("user-123", "Spring run", makeFiles());
 
-    expect(timeoutSpy).toHaveBeenCalledWith(5000);
-    expect(fetchMock.mock.calls[0]![1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(timeoutSpy).not.toHaveBeenCalled();
+    const init = fetchMock.mock.calls[0]![1];
+    expect(init?.signal).toBeUndefined();
+    expect(init?.cache).toBe("no-store");
   });
 });
 
