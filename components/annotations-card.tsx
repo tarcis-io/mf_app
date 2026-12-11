@@ -1,20 +1,21 @@
 import Card from "@/components/card";
-import { type ParsedCsv } from "@/lib/parse-csv";
+import { type ParsedSheet } from "@/lib/parse-xlsx";
 
 /**
- * Result the detail page passes in: the parsed annotations CSV, or an `error`
- * flag when it couldn't be loaded/read. A discriminated union so the card shows a
- * clear error state without the page having to throw (an annotations hiccup
- * shouldn't take down the whole detail page — the Batch and Files cards still
- * render).
+ * Result the detail page passes in: the parsed annotations sheet (the first tab
+ * of the batch's `results.xlsx`), or an `error` flag when it couldn't be
+ * loaded/read. A discriminated union so the card shows a clear error state
+ * without the page having to throw (an annotations hiccup shouldn't take down
+ * the whole detail page — the Batch and Files cards still render).
  */
-export type AnnotationsResult = ParsedCsv | { error: true };
+export type AnnotationsResult = ParsedSheet | { error: true };
 
 /**
- * The batch's annotations, rendered as a table of the `mzmine_annotations.csv`
- * contents. Columns are whatever the CSV header declares (in file order), so the
- * card adapts to the real schema without hardcoding it. The table scrolls within
- * a bounded, sticky-headed container so a wide/long file can't blow out the page.
+ * The batch's annotations, rendered as a table of the first sheet of the
+ * results workbook (`results.xlsx`). Columns are whatever that sheet's header
+ * row declares (in sheet order), so the card adapts to the real schema without
+ * hardcoding it. The table scrolls within a bounded, sticky-headed container so
+ * a wide/long file can't blow out the page.
  *
  * Shown by the detail page only for a `processed` batch (the only state whose
  * annotations are ready). A load/parse failure shows an error line (the page

@@ -450,38 +450,42 @@ export function fetchBatchArchive(
 }
 
 /**
- * The stored filename of the mzmine annotations CSV — the file the detail page's
- * Annotations table reads. Kept as a named constant (it matches the
- * `mzmine_annotations` entry in {@link BATCH_FILE_FIELDS}) so the fetch below and
- * the upload contract can't drift apart.
+ * The stored filename of a processed batch's results workbook — the `.xlsx`
+ * whose FIRST sheet is the annotations table the detail page renders (mf_service
+ * produces this once processing completes; it replaced the old
+ * `mzmine_annotations.csv`). A named constant so the fetch below and the parser
+ * call site can't drift from the stored name.
  */
-export const ANNOTATIONS_FILENAME = "mzmine_annotations.csv";
+export const RESULTS_FILENAME = "results.xlsx";
 
 /**
- * Fetch the raw text of a batch's annotations CSV via
- * `GET /batches/{id}/files/{ANNOTATIONS_FILENAME}`, for the detail page's
- * Annotations table to parse and render. Unlike the download fetchers this reads
- * the whole body into a string, so it keeps the standard
- * {@link REQUEST_TIMEOUT_MS} cap (the annotations file is small tabular data, not
- * a large download). Throws {@link BatchNotFoundError} on `404` (batch absent, or
- * the file not present — e.g. a batch that hasn't finished processing) and on any
- * other non-2xx. (See the shared call conventions at the top of this module.)
+ * Fetch the bytes of a batch's results workbook (`results.xlsx`) via
+ * `GET /batches/{id}/files/{RESULTS_FILENAME}`, for the detail page to parse
+ * (its first sheet is the Annotations table; see `@/lib/parse-xlsx`). Returns
+ * the raw bytes because an `.xlsx` is a binary ZIP, not text. Unlike the
+ * download fetchers this reads the whole body into memory, so it keeps the
+ * standard {@link REQUEST_TIMEOUT_MS} cap (the results file is small tabular
+ * data, not a large download). Throws {@link BatchNotFoundError} on `404` (batch
+ * absent, or the file not present — e.g. a batch that hasn't finished
+ * processing) and on any other non-2xx. (See the shared call conventions at the
+ * top of this module.)
  */
-export async function fetchAnnotations(
+export async function fetchResultsWorkbook(
   userId: string,
   id: string,
-): Promise<string> {
+): Promise<Uint8Array> {
   const base = baseUrl();
   const auth = await authHeaders(base);
   const response = await fetch(
     `${base}/batches/${encodeURIComponent(id)}/files/${encodeURIComponent(
-      ANNOTATIONS_FILENAME,
+      RESULTS_FILENAME,
     )}`,
     {
       headers: {
         ...auth,
         "X-User-Id": userId,
-        Accept: "text/csv, text/plain, */*",
+        Accept:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/octet-stream, */*",
       },
       cache: "no-store",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -493,11 +497,11 @@ export async function fetchAnnotations(
   }
   if (!response.ok) {
     throw new Error(
-      `mf_service GET /batches/${id}/files/${ANNOTATIONS_FILENAME} failed: ${response.status} ${response.statusText}`,
+      `mf_service GET /batches/${id}/files/${RESULTS_FILENAME} failed: ${response.status} ${response.statusText}`,
     );
   }
 
-  return response.text();
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 /**

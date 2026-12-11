@@ -22,17 +22,24 @@ vi.mock("@/components/templates/logged-in-template", () => ({
 // Stub both so the test drives rendering directly, without the Auth.js runtime
 // or a real network call (the client's fetch behavior is covered in
 // `lib/mf-service.test.ts`).
-const { auth, getBatch, listBatchFiles, fetchAnnotations } = vi.hoisted(() => ({
-  auth: vi.fn(),
-  getBatch: vi.fn(),
-  listBatchFiles: vi.fn(),
-  fetchAnnotations: vi.fn(),
-}));
+const { auth, getBatch, listBatchFiles, fetchResultsWorkbook, parseXlsx } =
+  vi.hoisted(() => ({
+    auth: vi.fn(),
+    getBatch: vi.fn(),
+    listBatchFiles: vi.fn(),
+    fetchResultsWorkbook: vi.fn(),
+    parseXlsx: vi.fn(),
+  }));
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/mf-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/mf-service")>();
-  return { ...actual, getBatch, listBatchFiles, fetchAnnotations };
+  return { ...actual, getBatch, listBatchFiles, fetchResultsWorkbook };
 });
+// The page parses the results workbook's first sheet for the Annotations card.
+// Stub the parser so this test stays about the page's wiring (fetch bytes →
+// parse → hand the result to the card); the real xlsx parsing is covered in
+// `lib/parse-xlsx.test.ts`.
+vi.mock("@/lib/parse-xlsx", () => ({ parseXlsx }));
 
 // `notFound()` throws a sentinel in Next; model that so the test can assert the
 // not-found path without pulling in the real navigation runtime.
@@ -112,8 +119,14 @@ beforeEach(() => {
   getBatch.mockReset();
   listBatchFiles.mockReset();
   listBatchFiles.mockResolvedValue([]);
-  fetchAnnotations.mockReset();
-  fetchAnnotations.mockResolvedValue("compound,score\nAlanine,0.98");
+  fetchResultsWorkbook.mockReset();
+  fetchResultsWorkbook.mockResolvedValue(new Uint8Array([1, 2, 3]));
+  parseXlsx.mockReset();
+  // Default parsed sheet: two columns, one row. Individual tests override.
+  parseXlsx.mockReturnValue({
+    header: ["compound", "score"],
+    rows: [["Alanine", "0.98"]],
+  });
 });
 
 afterEach(() => {
@@ -258,18 +271,27 @@ describe("BatchDetail page", () => {
     expect(screen.getByTestId("files-card")).toHaveAttribute("data-state", "error");
   });
 
-  it("fetches + parses annotations and renders the Annotations card for a processed batch", async () => {
+  it("fetches + parses the results workbook and renders the Annotations card for a processed batch", async () => {
     getBatch.mockResolvedValue(makeBatch({ id: "p-1", status: "processed" }));
-    fetchAnnotations.mockResolvedValue(
-      "compound,score\nAlanine,0.98\nGlycine,0.91",
-    );
+    const bytes = new Uint8Array([9, 8, 7]);
+    fetchResultsWorkbook.mockResolvedValue(bytes);
+    // The page parses the workbook's first sheet before handing it to the card.
+    parseXlsx.mockReturnValue({
+      header: ["compound", "score"],
+      rows: [
+        ["Alanine", "0.98"],
+        ["Glycine", "0.91"],
+      ],
+    });
 
     await renderPage("p-1");
 
-    expect(fetchAnnotations).toHaveBeenCalledWith("user-123", "p-1");
+    expect(fetchResultsWorkbook).toHaveBeenCalledWith("user-123", "p-1");
+    // The fetched bytes are what gets parsed (fetch → parse wiring).
+    expect(parseXlsx).toHaveBeenCalledWith(bytes);
     const card = screen.getByTestId("annotations-card");
     expect(card).toHaveAttribute("data-state", "ok");
-    // The page parsed the CSV before handing it to the card: 2 columns, 2 rows.
+    // The parsed sheet drives the card: 2 columns, 2 rows.
     expect(card).toHaveAttribute("data-cols", "2");
     expect(card).toHaveAttribute("data-rows", "2");
   });
@@ -302,14 +324,14 @@ describe("BatchDetail page", () => {
       await renderPage();
 
       expect(screen.queryByTestId("annotations-card")).toBeNull();
-      expect(fetchAnnotations).not.toHaveBeenCalled();
+      expect(fetchResultsWorkbook).not.toHaveBeenCalled();
     },
   );
 
   it("passes an error result to the Annotations card if the fetch fails (page still renders)", async () => {
     getBatch.mockResolvedValue(makeBatch({ status: "processed" }));
-    fetchAnnotations.mockRejectedValue(
-      new Error("mf_service GET .../files/mzmine_annotations.csv failed: 500"),
+    fetchResultsWorkbook.mockRejectedValue(
+      new Error("mf_service GET .../files/results.xlsx failed: 500"),
     );
 
     await renderPage();

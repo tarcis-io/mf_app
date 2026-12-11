@@ -11,7 +11,7 @@ describe("AnnotationsCard", () => {
     expect(heading.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("renders a table with the CSV header as column headers, in file order", () => {
+  it("renders a table with the sheet header as column headers, in sheet order", () => {
     render(
       <AnnotationsCard
         result={{

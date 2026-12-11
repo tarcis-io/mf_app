@@ -9,19 +9,19 @@ import {
 } from "vitest";
 
 import {
-  ANNOTATIONS_FILENAME,
   BATCH_FILE_FIELDS,
   BATCH_STATUSES,
   BatchNotFoundError,
   createBatch,
   deleteBatch,
   DuplicateBatchNameError,
-  fetchAnnotations,
+  fetchResultsWorkbook,
   getBatch,
   getServiceInfo,
   listBatches,
   listBatchFiles,
   renameBatch,
+  RESULTS_FILENAME,
   summarizeBatches,
   type Batch,
   type BatchFiles,
@@ -491,7 +491,23 @@ describe("getServiceInfo", () => {
   });
 });
 
-describe("fetchAnnotations", () => {
+describe("fetchResultsWorkbook", () => {
+  // A tiny stand-in for the xlsx bytes — fetchResultsWorkbook returns the raw
+  // body untouched, so the actual ZIP contents don't matter here (the real
+  // unzip/parse is covered in parse-xlsx.test.ts). We only assert it hands back
+  // exactly the bytes mf_service returned.
+  const WORKBOOK_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]);
+
+  function workbookResponse(status = 200): Response {
+    return new Response(WORKBOOK_BYTES, {
+      status,
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      },
+    });
+  }
+
   beforeEach(() => {
     vi.stubEnv("MF_SERVICE_URL", "https://mf-service.massflow.ai");
   });
@@ -500,40 +516,40 @@ describe("fetchAnnotations", () => {
     vi.restoreAllMocks();
   });
 
-  it("GETs the annotations file for the batch with the X-User-Id header, uncached", async () => {
+  it("GETs results.xlsx for the batch with the X-User-Id header, uncached", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response("a,b\n1,2", { status: 200 }));
+      .mockResolvedValue(workbookResponse());
 
-    await fetchAnnotations("google-sub-123", "batch-1");
+    await fetchResultsWorkbook("google-sub-123", "batch-1");
 
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe(
-      `https://mf-service.massflow.ai/batches/batch-1/files/${ANNOTATIONS_FILENAME}`,
+      `https://mf-service.massflow.ai/batches/batch-1/files/${RESULTS_FILENAME}`,
     );
+    expect(RESULTS_FILENAME).toBe("results.xlsx");
     expect(new Headers(init?.headers).get("X-User-Id")).toBe("google-sub-123");
     expect(init?.cache).toBe("no-store");
   });
 
-  it("returns the raw CSV text on success", async () => {
-    const csv = 'name,score\n"Alanine, L-",0.98';
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(csv, { status: 200, headers: { "Content-Type": "text/csv" } }),
-    );
+  it("returns the raw workbook bytes on success", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(workbookResponse());
 
-    await expect(fetchAnnotations("user-123", "batch-1")).resolves.toBe(csv);
+    const bytes = await fetchResultsWorkbook("user-123", "batch-1");
+
+    // The exact bytes mf_service sent, as a Uint8Array for the parser.
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect(Array.from(bytes)).toEqual(Array.from(WORKBOOK_BYTES));
   });
 
   it("caps the request with an abort signal (unlike the raw download fetchers)", async () => {
-    // Reading the whole body into a string is a bounded render-time read, so it
+    // Reading the whole body into memory is a bounded render-time read, so it
     // keeps the standard timeout (the download fetchers deliberately omit it).
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("a,b\n1,2", { status: 200 }),
-    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(workbookResponse());
 
-    await fetchAnnotations("user-123", "batch-1");
+    await fetchResultsWorkbook("user-123", "batch-1");
 
     expect(timeoutSpy).toHaveBeenCalledWith(5000);
   });
@@ -541,12 +557,12 @@ describe("fetchAnnotations", () => {
   it("encodes the batch id in the path", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response("a\n1", { status: 200 }));
+      .mockResolvedValue(workbookResponse());
 
-    await fetchAnnotations("user-123", "a/b");
+    await fetchResultsWorkbook("user-123", "a/b");
 
     expect(fetchMock.mock.calls[0]![0]).toBe(
-      `https://mf-service.massflow.ai/batches/a%2Fb/files/${ANNOTATIONS_FILENAME}`,
+      `https://mf-service.massflow.ai/batches/a%2Fb/files/${RESULTS_FILENAME}`,
     );
   });
 
@@ -555,9 +571,9 @@ describe("fetchAnnotations", () => {
       new Response("not found", { status: 404 }),
     );
 
-    await expect(fetchAnnotations("user-123", "missing")).rejects.toBeInstanceOf(
-      BatchNotFoundError,
-    );
+    await expect(
+      fetchResultsWorkbook("user-123", "missing"),
+    ).rejects.toBeInstanceOf(BatchNotFoundError);
   });
 
   it("throws on any other non-2xx response", async () => {
@@ -565,14 +581,16 @@ describe("fetchAnnotations", () => {
       new Response("boom", { status: 500, statusText: "Internal Server Error" }),
     );
 
-    await expect(fetchAnnotations("user-123", "batch-1")).rejects.toThrow(/500/);
+    await expect(fetchResultsWorkbook("user-123", "batch-1")).rejects.toThrow(
+      /500/,
+    );
   });
 
   it("throws when MF_SERVICE_URL is unset (never attempts the request)", async () => {
     vi.stubEnv("MF_SERVICE_URL", undefined as unknown as string);
     const fetchMock = vi.spyOn(globalThis, "fetch");
 
-    await expect(fetchAnnotations("user-123", "batch-1")).rejects.toThrow(
+    await expect(fetchResultsWorkbook("user-123", "batch-1")).rejects.toThrow(
       /MF_SERVICE_URL/,
     );
     expect(fetchMock).not.toHaveBeenCalled();

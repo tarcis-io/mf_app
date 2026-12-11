@@ -14,10 +14,10 @@ import Card from "@/components/card";
 import InfoRow from "@/components/info-row";
 import LoggedInTemplate from "@/components/templates/logged-in-template";
 import { formatBatchDate } from "@/lib/format-batch-date";
-import { parseCsv } from "@/lib/parse-csv";
+import { parseXlsx } from "@/lib/parse-xlsx";
 import {
   BatchNotFoundError,
-  fetchAnnotations,
+  fetchResultsWorkbook,
   getBatch,
   listBatchFiles,
   type Batch,
@@ -75,12 +75,13 @@ export default async function BatchDetail({
 
   // Annotations only exist once processing is done, so fetch + parse them only
   // for a `processed` batch (any other status renders no Annotations card at
-  // all). Like files, a failure degrades to the card's error state rather than
-  // throwing the page.
+  // all). The annotations are the first sheet of the results workbook
+  // (`results.xlsx`), so fetch its bytes and parse that sheet. Like files, a
+  // failure degrades to the card's error state rather than throwing the page.
   let annotationsResult: AnnotationsResult | null = null;
   if (batch.status === "processed") {
     try {
-      annotationsResult = parseCsv(await fetchAnnotations(userId, id));
+      annotationsResult = parseXlsx(await fetchResultsWorkbook(userId, id));
     } catch (error) {
       console.error("BatchDetail: failed to load annotations", error);
       annotationsResult = { error: true };
