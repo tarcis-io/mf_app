@@ -48,6 +48,20 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw NOT_FOUND;
   },
+  // The page guards its fetch catches with `unstable_rethrow` (so Next's
+  // control-flow errors propagate instead of degrading a card). Model just
+  // enough of it: re-throw anything carrying a framework `digest`, no-op
+  // otherwise — matching the real behavior these tests depend on.
+  unstable_rethrow: (error: unknown) => {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "digest" in error &&
+      typeof (error as { digest: unknown }).digest === "string"
+    ) {
+      throw error;
+    }
+  },
 }));
 
 // The Edit/Delete actions are a Client Component with its own behavior; stub it
@@ -343,6 +357,21 @@ describe("BatchDetail page", () => {
       "data-state",
       "error",
     );
+  });
+
+  it("re-throws Next's hanging-promise rejection from a fetch catch (doesn't degrade)", async () => {
+    // Under PPR a still-in-flight fetch() is rejected with an internal
+    // control-flow error (digest `HANGING_PROMISE_REJECTION`) when the prerender
+    // completes. The page's fetch catches must let it propagate (via
+    // unstable_rethrow) rather than swallow it into a card error state.
+    getBatch.mockResolvedValue(makeBatch({ status: "processed" }));
+    const hangingPromise = Object.assign(
+      new Error("During prerendering, fetch() rejects when the prerender is complete."),
+      { digest: "HANGING_PROMISE_REJECTION" },
+    );
+    fetchResultsWorkbook.mockRejectedValue(hangingPromise);
+
+    await expect(renderPage()).rejects.toBe(hangingPromise);
   });
 
   it("calls notFound() when mf_service returns 404 (absent/other user's batch)", async () => {

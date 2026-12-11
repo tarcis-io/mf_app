@@ -1,3 +1,5 @@
+import { unstable_rethrow } from "next/navigation";
+
 import { auth } from "@/auth";
 import { listBatches, type Batch } from "@/lib/mf-service";
 
@@ -39,6 +41,16 @@ export async function loadUserBatches(
   try {
     return { batches: await listBatches(userId) };
   } catch (error) {
+    // Let Next's own control-flow errors through FIRST. Under Cache Components /
+    // PPR the framework aborts a still-in-flight `fetch()` once the prerender
+    // completes by rejecting it with an internal signal (digest
+    // `HANGING_PROMISE_REJECTION`); because we moved the fetch into this
+    // try/catch, that signal lands here. Swallowing it into `{ error: true }`
+    // both mislabels the card as failed and leaves the rejection unhandled
+    // (logged as an error in prod). `unstable_rethrow` re-throws that class of
+    // error (also redirect/notFound/etc.) and is a no-op for a genuine fetch
+    // failure, which still degrades to the error result below.
+    unstable_rethrow(error);
     console.error(`${label}: failed to load batches`, error);
     return { error: true };
   }

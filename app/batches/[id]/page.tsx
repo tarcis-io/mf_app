@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, unstable_rethrow } from "next/navigation";
 
 import { auth } from "@/auth";
 import AnnotationsCard, {
@@ -69,6 +69,10 @@ export default async function BatchDetail({
   try {
     filesResult = { files: await listBatchFiles(userId, id) };
   } catch (error) {
+    // Re-throw framework control-flow errors (hanging-promise under PPR,
+    // redirect/notFound) rather than swallowing them into the card's error
+    // state; a genuine fetch failure still degrades below.
+    unstable_rethrow(error);
     console.error("BatchDetail: failed to load batch files", error);
     filesResult = { error: true };
   }
@@ -83,6 +87,9 @@ export default async function BatchDetail({
     try {
       annotationsResult = parseXlsx(await fetchResultsWorkbook(userId, id));
     } catch (error) {
+      // Re-throw framework control-flow errors first (see the files catch
+      // above); a genuine fetch/parse failure still degrades below.
+      unstable_rethrow(error);
       console.error("BatchDetail: failed to load annotations", error);
       annotationsResult = { error: true };
     }

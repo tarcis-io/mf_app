@@ -220,4 +220,22 @@ describe("ServiceCards", () => {
     expect(value(card("Service"), "Name")).toHaveTextContent("mf_service");
     expect(errorSpy).toHaveBeenCalled();
   });
+
+  it("re-throws Next's hanging-promise rejection instead of showing 'unavailable'", async () => {
+    // Under PPR, Next rejects a still-in-flight fetch() with an internal
+    // control-flow error when the prerender completes (digest
+    // `HANGING_PROMISE_REJECTION`). That must propagate so the framework can
+    // finish prerendering — not be swallowed into the "unavailable" fallback
+    // (which also leaves the rejection unhandled, logged as an error in prod).
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const hangingPromise = Object.assign(
+      new Error("During prerendering, fetch() rejects when the prerender is complete."),
+      { digest: "HANGING_PROMISE_REJECTION" },
+    );
+    getServiceInfo.mockRejectedValue(hangingPromise);
+
+    await expect(ServiceCards()).rejects.toBe(hangingPromise);
+    // Control flow, not a real failure: it must NOT be logged as one.
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
 });

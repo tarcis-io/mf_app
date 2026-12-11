@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { unstable_rethrow } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
 import Card from "@/components/card";
@@ -74,6 +75,12 @@ export async function ServiceCards() {
   try {
     info = await getServiceInfo();
   } catch (error) {
+    // Re-throw Next's control-flow errors first: under PPR a still-in-flight
+    // `fetch()` is rejected with an internal signal when the prerender completes
+    // (`HANGING_PROMISE_REJECTION`), and this try/catch would otherwise swallow
+    // it (mislabelling + an unhandled rejection logged in prod). A real failure
+    // falls through to the null-`info` fallback below.
+    unstable_rethrow(error);
     // Log server-side for diagnosability; null `info` drives the fallback below.
     console.error("About: failed to load mf_service version", error);
   }

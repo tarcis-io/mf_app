@@ -60,4 +60,25 @@ describe("loadUserBatches", () => {
     expect(logSpy).toHaveBeenCalledOnce();
     expect(logSpy.mock.calls[0]![0]).toContain("BatchesCard");
   });
+
+  it("re-throws Next's hanging-promise rejection instead of swallowing it", async () => {
+    // Regression guard for the production error: under Cache Components / PPR,
+    // Next aborts a still-in-flight fetch() when the prerender completes by
+    // rejecting it with an internal error whose digest is
+    // `HANGING_PROMISE_REJECTION`. That control-flow signal must propagate (so
+    // the framework can finish the prerender) — not be caught and turned into
+    // `{ error: true }`, which mislabels the card and leaves the rejection
+    // unhandled (logged as an error in prod). `unstable_rethrow` recognizes it
+    // by that digest; we reproduce one here.
+    const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const hangingPromise = Object.assign(
+      new Error("During prerendering, fetch() rejects when the prerender is complete."),
+      { digest: "HANGING_PROMISE_REJECTION" },
+    );
+    listBatches.mockRejectedValue(hangingPromise);
+
+    await expect(loadUserBatches("BatchesCard")).rejects.toBe(hangingPromise);
+    // It's control flow, not a real failure, so it must NOT be logged as one.
+    expect(logSpy).not.toHaveBeenCalled();
+  });
 });
