@@ -10,6 +10,8 @@ import {
   deleteBatch,
   DuplicateBatchNameError,
   MAX_BATCH_NAME_LENGTH,
+  MAX_BATCH_UPLOAD_BYTES,
+  MAX_BATCH_UPLOAD_LABEL,
   renameBatch,
   type BatchFileKey,
   type BatchFiles,
@@ -120,6 +122,21 @@ export async function createBatchAction(
       };
     }
     files[key as BatchFileKey] = value;
+  }
+
+  // Reject an oversized combined upload with a clear message, rather than let
+  // the framework reject the over-`bodySizeLimit` body with a generic 500. The
+  // dialog also checks, so this is defense-in-depth. See MAX_BATCH_UPLOAD_BYTES.
+  const totalBytes = Object.values(files).reduce(
+    (sum, file) => sum + file.size,
+    0,
+  );
+  if (totalBytes > MAX_BATCH_UPLOAD_BYTES) {
+    return {
+      ok: false,
+      duplicate: false,
+      error: `The selected files total more than ${MAX_BATCH_UPLOAD_LABEL}. Please upload a smaller batch.`,
+    };
   }
 
   try {

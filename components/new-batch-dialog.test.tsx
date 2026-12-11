@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BATCH_FILE_FIELDS, MAX_BATCH_NAME_LENGTH } from "@/lib/mf-service";
+import {
+  BATCH_FILE_FIELDS,
+  MAX_BATCH_NAME_LENGTH,
+  MAX_BATCH_UPLOAD_BYTES,
+} from "@/lib/mf-service";
 
 // The dialog submits via the createBatchAction Server Action. Stub it so the
 // test drives the dialog's own behavior (open/close, validation, banner)
@@ -15,6 +19,17 @@ import NewBatchDialog from "./new-batch-dialog";
 /** A dummy file with the given name (extension drives client-side validation). */
 function file(name: string) {
   return new File(["data"], name, { type: "text/plain" });
+}
+
+/**
+ * A file reporting an arbitrary `size` without allocating real bytes, so a test
+ * can exercise the total-size guard against the (large) MAX_BATCH_UPLOAD_BYTES
+ * cap. `File.size` is read-only, so define it on the instance.
+ */
+function fileOfSize(name: string, size: number) {
+  const f = file(name);
+  Object.defineProperty(f, "size", { value: size });
+  return f;
 }
 
 /** Open the dialog by clicking the "+ New" trigger. */
@@ -181,6 +196,55 @@ describe("NewBatchDialog", () => {
 
       fillValidForm();
       expect(submit).toBeEnabled();
+    });
+
+    it("blocks submit and warns when the files total more than the cap", () => {
+      render(<NewBatchDialog />);
+      openDialog();
+
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "Spring run" },
+      });
+      // Choose valid-extension files, but make one so large the combined total
+      // exceeds MAX_BATCH_UPLOAD_BYTES. Without the guard this would upload and
+      // then 500 when Next's bodySizeLimit rejects the buffered body.
+      BATCH_FILE_FIELDS.forEach(({ field, accept }, i) => {
+        const input = document.querySelector(
+          `input[name="${field}"]`,
+        ) as HTMLInputElement;
+        const size = i === 0 ? MAX_BATCH_UPLOAD_BYTES + 1 : 10;
+        fireEvent.change(input, {
+          target: { files: [fileOfSize(`whatever${accept}`, size)] },
+        });
+      });
+
+      expect(screen.getByText(/total more than/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /create batch/i }),
+      ).toBeDisabled();
+    });
+
+    it("allows submit when the files total is within the cap", () => {
+      render(<NewBatchDialog />);
+      openDialog();
+
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "Spring run" },
+      });
+      // All five just under the cap combined → allowed, no warning.
+      BATCH_FILE_FIELDS.forEach(({ field, accept }) => {
+        const input = document.querySelector(
+          `input[name="${field}"]`,
+        ) as HTMLInputElement;
+        fireEvent.change(input, {
+          target: { files: [fileOfSize(`whatever${accept}`, 1024)] },
+        });
+      });
+
+      expect(screen.queryByText(/total more than/i)).toBeNull();
+      expect(
+        screen.getByRole("button", { name: /create batch/i }),
+      ).toBeEnabled();
     });
 
     it("keeps submit disabled if the name is blank", () => {

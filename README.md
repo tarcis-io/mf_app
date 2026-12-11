@@ -254,6 +254,10 @@ optional locally — if it's unset, the batch views and the About version card
 show an error/unavailable state and the rest of the app works.
 
 **Upload size.** A batch's five files post in one Server Action request, so
-`next.config.ts` raises its `bodySizeLimit` to **32 MB** (from Next's 1 MB
-default) — the limit is the whole request body, not per file. See
+`next.config.ts` raises its `bodySizeLimit` to **128 MB** (from Next's 1 MB
+default) — the limit is the whole request body, not per file — and the app
+guards the combined size at `MAX_BATCH_UPLOAD_BYTES` (**100 MB**) so an oversized
+upload fails fast with a message instead of a generic 500. The body is buffered
+in memory, so this ceiling is bounded by instance memory, not a fixed platform
+number; very large files should stream through a Route Handler instead. See
 [`DEPLOYMENT.md`](./DEPLOYMENT.md#upload-size-and-instance-memory) for details.

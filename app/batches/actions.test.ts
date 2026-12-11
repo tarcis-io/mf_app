@@ -29,6 +29,7 @@ import {
   BatchNotFoundError,
   BATCH_FILE_FIELDS,
   MAX_BATCH_NAME_LENGTH,
+  MAX_BATCH_UPLOAD_BYTES,
 } from "@/lib/mf-service";
 import {
   createBatchAction,
@@ -54,14 +55,23 @@ function expectFailure(
 }
 
 /** A FormData with a name and all five required files present and non-empty. */
-function makeFormData(overrides: { name?: string | null; omit?: string } = {}) {
+function makeFormData(
+  overrides: { name?: string | null; omit?: string; totalBytes?: number } = {},
+) {
   const form = new FormData();
   if (overrides.name !== null) {
     form.set("name", overrides.name ?? "Spring run");
   }
-  for (const { field } of BATCH_FILE_FIELDS) {
+  // When `totalBytes` is given, inflate the FIRST file's reported size to that
+  // value (File.size is read-only, so define it) so the combined-size guard can
+  // be exercised without allocating real bytes.
+  for (const [i, { field }] of BATCH_FILE_FIELDS.entries()) {
     if (overrides.omit === field) continue;
-    form.append(field, new File(["data"], `${field}.csv`, { type: "text/csv" }));
+    const file = new File(["data"], `${field}.csv`, { type: "text/csv" });
+    if (overrides.totalBytes !== undefined && i === 0) {
+      Object.defineProperty(file, "size", { value: overrides.totalBytes });
+    }
+    form.append(field, file);
   }
   return form;
 }
@@ -211,6 +221,32 @@ describe("createBatchAction", () => {
 
     expect(failure.error).toMatch(/five files/i);
     expect(createBatch).not.toHaveBeenCalled();
+  });
+
+  it("rejects an upload whose combined size exceeds the cap, without calling createBatch", async () => {
+    // Over-cap totals must be rejected here with a clear message (not sent on to
+    // be rejected by Next's bodySizeLimit as a generic 500). One file alone over
+    // the cap puts the combined total over it too.
+    const failure = expectFailure(
+      await createBatchAction(
+        makeFormData({ totalBytes: MAX_BATCH_UPLOAD_BYTES + 1 }),
+      ),
+    );
+
+    expect(failure.error).toMatch(/more than/i);
+    expect(createBatch).not.toHaveBeenCalled();
+  });
+
+  it("accepts an upload whose combined size is within the cap", async () => {
+    // Comfortably under the cap (the other four files add only a few bytes) must
+    // pass the guard and reach createBatch — the guard only blocks genuinely
+    // oversized uploads.
+    const result = await createBatchAction(
+      makeFormData({ totalBytes: MAX_BATCH_UPLOAD_BYTES - 1024 }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(createBatch).toHaveBeenCalledOnce();
   });
 });
 

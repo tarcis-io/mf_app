@@ -52,12 +52,16 @@ const nextConfig: NextConfig = {
   // disabling it avoids the runtime optimizer (pairs with `sharp: false` in
   // pnpm-workspace.yaml). Add `remotePatterns` if remote images are introduced.
   images: { unoptimized: true },
-  // The "New batch" upload posts five files in one Server Action body, over
-  // Next's 1 MB default. Raised to 32 MB (Cloud Run's hard request cap — higher
-  // is pointless; the total body is buffered in memory). See DEPLOYMENT.md.
+  // The "New batch" upload posts all five files in ONE Server Action body, over
+  // Next's 1 MB default. Next buffers the whole body in memory and rejects it
+  // with a generic 500 (before our action runs) once it exceeds this, so the cap
+  // is bounded by instance memory, not a platform number (raise `--memory` for
+  // large uploads; see DEPLOYMENT.md). The app guards the real total below this
+  // at `MAX_BATCH_UPLOAD_BYTES` so oversized uploads fail fast with a message.
+  // Bare literal: Next extracts this config by static analysis.
   experimental: {
     serverActions: {
-      bodySizeLimit: "32mb",
+      bodySizeLimit: "128mb",
     },
   },
   // Cache Components (`use cache`, Partial Prerendering); required for

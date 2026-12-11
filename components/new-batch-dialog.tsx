@@ -13,6 +13,8 @@ import {
 import {
   BATCH_FILE_FIELDS,
   MAX_BATCH_NAME_LENGTH,
+  MAX_BATCH_UPLOAD_BYTES,
+  MAX_BATCH_UPLOAD_LABEL,
   type BatchFileKey,
 } from "@/lib/mf-service";
 
@@ -88,9 +90,10 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
   // Set when the server rejects the name as taken (409), to mark it invalid and
   // focus it; cleared on edit.
   const [nameInvalid, setNameInvalid] = useState(false);
-  // Which files are chosen + valid, driving the submit button and per-field hint.
+  // Which files are chosen + valid (and their size), driving the submit button,
+  // the per-field hint, and the total-size guard.
   const [fileState, setFileState] = useState<
-    Partial<Record<BatchFileKey, { name: string; valid: boolean }>>
+    Partial<Record<BatchFileKey, { name: string; valid: boolean; size: number }>>
   >({});
   const [name, setName] = useState("");
   const errorId = useId();
@@ -106,6 +109,7 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
           next[key] = {
             name: file.name,
             valid: hasExpectedExtension(file.name, accept),
+            size: file.size,
           };
         }
         return next;
@@ -114,12 +118,19 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
     [],
   );
 
-  // Submittable only when the name is non-empty and every required file is
-  // chosen with a valid extension.
+  // Submittable only with a name, every file chosen + valid-extension, and the
+  // combined size within the cap.
   const allFilesValid = BATCH_FILE_FIELDS.every(
     (f) => fileState[f.key]?.valid === true,
   );
-  const canSubmit = name.trim() !== "" && allFilesValid && !isPending;
+  // Gate the size check on all files being chosen, so we don't warn mid-selection.
+  const totalBytes = BATCH_FILE_FIELDS.reduce(
+    (sum, f) => sum + (fileState[f.key]?.size ?? 0),
+    0,
+  );
+  const tooLarge = allFilesValid && totalBytes > MAX_BATCH_UPLOAD_BYTES;
+  const canSubmit =
+    name.trim() !== "" && allFilesValid && !tooLarge && !isPending;
 
   const onSubmit = useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
@@ -154,6 +165,12 @@ function NewBatchForm({ onDone }: { onDone: () => void }) {
     >
       <div className="flex flex-col gap-5 overflow-y-auto px-6 py-5">
         {error ? <ErrorBanner id={errorId}>{error}</ErrorBanner> : null}
+        {tooLarge ? (
+          <ErrorBanner>
+            The selected files total more than {MAX_BATCH_UPLOAD_LABEL}. Please
+            upload a smaller batch.
+          </ErrorBanner>
+        ) : null}
 
         <NameField
           ref={nameRef}

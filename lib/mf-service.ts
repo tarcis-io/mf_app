@@ -72,6 +72,20 @@ export interface BatchSummary {
 export const MAX_BATCH_NAME_LENGTH = 100;
 
 /**
+ * Maximum combined size (bytes) of a new batch's five files. They post in ONE
+ * Server Action body; Next buffers it in memory and, once it exceeds
+ * `bodySizeLimit` (`next.config.ts`), rejects it with a generic 500 before our
+ * action runs. This guard sits below that cap so an oversized upload fails fast
+ * with a friendly message instead. Shared by the dialog's pre-submit check and
+ * `createBatchAction`. Raising it far needs a streaming upload, not just a
+ * bigger number (the body is memory-buffered).
+ */
+export const MAX_BATCH_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MiB
+
+/** Human-readable {@link MAX_BATCH_UPLOAD_BYTES} for user-facing messages. */
+export const MAX_BATCH_UPLOAD_LABEL = "100 MB";
+
+/**
  * Narrow a parsed JSON value to a {@link Batch} by shape — an object with the
  * `id` and `status` the app reads — enough to tell a real `BatchResponse` from a
  * misconfigured proxy's HTML. `status` isn't constrained to a known

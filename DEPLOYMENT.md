@@ -161,15 +161,19 @@ Notes:
 
 ## Upload size and instance memory
 
-Creating a batch uploads all five files in one Server Action request. Next.js caps that body at **1 MB** by default (the upload would fail with `Error: Body exceeded 1 MB limit.` in the logs), so `next.config.ts` raises `experimental.serverActions.bodySizeLimit` to **32 MB** — Cloud Run's hard request cap, so going higher has no effect. The limit is the whole request body (all five files + multipart overhead), not per file.
+Creating a batch uploads all five files in one Server Action request. Next.js caps that body at **1 MB** by default (the upload fails with `Error: Body exceeded 1 MB limit.`), so `next.config.ts` raises `experimental.serverActions.bodySizeLimit` to **128 MB**. The limit is the whole request body (all five files + multipart overhead), not per file.
 
-The body is buffered in memory while the action runs, so for several large concurrent uploads, raise the instance memory above the 512 MiB default:
+**This cap is bounded by instance memory, not a fixed platform number.** Next buffers the entire body in memory and, once it exceeds `bodySizeLimit`, rejects the request with a **generic 500 before the Server Action runs** — so there are no app logs for it, and nothing reaches mf_service. (The giveaway in the request log is a `requestSize` close to or above the cap.) The app also guards the real combined size at `MAX_BATCH_UPLOAD_BYTES` (**100 MB**, in `lib/mf-service.ts`, below the framework cap) so an oversized upload gets a friendly, fail-fast message in the dialog instead of that 500.
+
+Because the body is memory-buffered, raise the instance memory well above the 512 MiB default before accepting large uploads (a 128 MB body needs headroom for the buffer plus the runtime):
 
 ```bash
 gcloud run services update mf-app --region "$REGION" --memory 1Gi
 ```
 
-Changing `bodySizeLimit` needs a rebuild + redeploy (it's baked into the build); `--memory` is a runtime-only `services update`.
+Changing `bodySizeLimit` or `MAX_BATCH_UPLOAD_BYTES` needs a rebuild + redeploy (both are baked into the build); `--memory` is a runtime-only `services update`. Keep `MAX_BATCH_UPLOAD_BYTES` below `bodySizeLimit`.
+
+**For much larger files, don't just raise these numbers** — a Server Action that buffers the whole body won't scale. Switch the create-batch upload to a POST Route Handler that streams the multipart body straight through to mf_service (no in-memory buffering, no Server Action body cap), and longer term consider resumable/direct-to-storage uploads.
 
 ## Security headers
 
