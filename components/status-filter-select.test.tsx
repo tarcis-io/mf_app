@@ -241,6 +241,23 @@ describe("StatusFilterSelect", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("keeps DOM focus on the listbox itself (roving activedescendant), not on an option", () => {
+    // The widget uses a single focus model: focus stays on the <ul> (which owns
+    // aria-activedescendant) and options are only "virtually" active — none takes
+    // real focus. Guards against regressing to the mixed model (focusing <li>s
+    // AND setting activedescendant), which reads inconsistently to screen readers.
+    render(<Harness />);
+    open();
+
+    const listbox = screen.getByRole("listbox");
+    expect(listbox).toHaveFocus();
+
+    fireEvent.keyDown(listbox, { key: "ArrowDown" });
+    // Navigation moves activedescendant but not DOM focus.
+    expect(listbox).toHaveFocus();
+    expect(document.activeElement).not.toHaveAttribute("role", "option");
+  });
+
   it("exposes listbox semantics (haspopup + activedescendant)", () => {
     render(<Harness />);
     expect(trigger()).toHaveAttribute("aria-haspopup", "listbox");

@@ -30,7 +30,7 @@ export default function Home() {
  * The header greeting "Hello, {name}" (name falls back to email, then to a plain
  * "Home" so it never reads "Hello, "). A Server Component reading the session,
  * isolated so `auth()` is the only thing in the title's Suspense boundary.
- * Exported for direct unit testing (can't be asserted through the boundary in jsdom).
+ * Exported for direct unit testing (see the note on `UserLabelSlot`).
  */
 export async function GreetingTitle() {
   const session = await auth();

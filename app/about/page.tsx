@@ -2,6 +2,7 @@ import Image from "next/image";
 import { Suspense, type ReactNode } from "react";
 
 import Card from "@/components/card";
+import InfoRow from "@/components/info-row";
 import LoggedInTemplate from "@/components/templates/logged-in-template";
 import {
   APP_NAME,
@@ -22,28 +23,28 @@ export default function About() {
             app-info — no runtime fetch. */}
         <Card id="about-application" title="Application" icon={<LogoIcon />}>
           <dl className="flex flex-col gap-3 text-sm">
-            <Row label="Name">
+            <InfoRow label="Name">
               <span className="font-medium text-foreground/80">{APP_NAME}</span>
-            </Row>
-            <Row label="Version">
+            </InfoRow>
+            <InfoRow label="Version">
               <Version value={APP_VERSION} />
-            </Row>
-            <Row label="Developed by">
+            </InfoRow>
+            <InfoRow label="Developed by">
               <a
                 href={`mailto:${DEVELOPER_EMAIL}`}
                 className="font-medium text-foreground/80 underline-offset-4 outline-none transition-colors hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-primary"
               >
                 {DEVELOPER_EMAIL}
               </a>
-            </Row>
-            <Row label="Website">
+            </InfoRow>
+            <InfoRow label="Website">
               <ExternalLink href={APP_URL}>
                 {APP_URL.replace(/^https?:\/\//, "")}
               </ExternalLink>
-            </Row>
-            <Row label="Repository">
+            </InfoRow>
+            <InfoRow label="Repository">
               <RepoLink url={REPOSITORY_URLS.mf_app} />
-            </Row>
+            </InfoRow>
           </dl>
         </Card>
 
@@ -62,8 +63,7 @@ export default function About() {
  * The mf_service and mf_engine cards, fed by one `GET /version` call (server-side,
  * so `MF_SERVICE_URL` stays off the browser). On failure both versions show
  * "unavailable" rather than throwing, so a backend hiccup degrades just these two
- * cards. Exported for direct unit testing (can't be asserted through the boundary
- * in jsdom).
+ * cards. Exported for direct unit testing (see the note on `UserLabelSlot`).
  */
 export async function ServiceCards() {
   // Only the fetch is in the try/catch; JSX is built afterwards. A try/catch
@@ -150,25 +150,15 @@ function ComponentCard({
   return (
     <Card id={id} title={title} icon={<ServerIcon />}>
       <dl className="flex flex-col gap-3 text-sm">
-        <Row label="Name">
+        <InfoRow label="Name">
           <span className="font-medium text-foreground/80">{name}</span>
-        </Row>
-        <Row label="Version">{version}</Row>
-        <Row label="Repository">
+        </InfoRow>
+        <InfoRow label="Version">{version}</InfoRow>
+        <InfoRow label="Repository">
           <RepoLink url={repoUrl} />
-        </Row>
+        </InfoRow>
       </dl>
     </Card>
-  );
-}
-
-/** One `<dt>/<dd>` info row: a muted label and a right-aligned value. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-foreground/50">{label}</dt>
-      <dd className="text-right">{children}</dd>
-    </div>
   );
 }
 

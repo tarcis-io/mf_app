@@ -97,11 +97,17 @@ function splitRows(text: string): string[][] {
  * clean grid. Empty or whitespace-only input yields an empty header and no rows.
  */
 export function parseCsv(text: string): ParsedCsv {
-  if (text.trim() === "") {
+  // Strip a leading UTF-8 BOM (U+FEFF) if present, so it isn't glued to the
+  // first header cell. Files exported from Excel and some mzmine/GNPS tooling
+  // begin with one; without this the first column header would carry an
+  // invisible leading character (and a header-name lookup would miss it).
+  const input = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+
+  if (input.trim() === "") {
     return { header: [], rows: [] };
   }
 
-  const allRows = splitRows(text);
+  const allRows = splitRows(input);
   if (allRows.length === 0) {
     return { header: [], rows: [] };
   }

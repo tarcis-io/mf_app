@@ -4,8 +4,16 @@ import { streamDownload } from "@/lib/download-proxy";
 
 /**
  * Download proxy for a batch's files as a single zip (the "Download all" action).
- * Same reasoning as the single-file route: attaches the server-only auth and
- * streams mf_service's archive back. Session-checked.
+ * Like the single-file route it attaches the server-only auth and streams
+ * mf_service's archive back, and it checks the session itself.
+ *
+ * Unlike that route, this path has NO file extension, so the `proxy.ts` matcher
+ * (which only excludes extensionful paths) still runs on it — an anonymous
+ * request here is redirected to `/login` by the proxy before reaching this
+ * handler. The session check below is therefore a second gate (defense-in-depth,
+ * and the path that returns a clean `401` to a programmatic caller), not the
+ * sole boundary the single-file route's check is. See `proxy.test.ts`, which
+ * pins this asymmetry.
  *
  * `archive` is a static segment, so Next matches it ahead of the sibling
  * `[filename]` route — this handler owns `.../files/archive`, that one owns every

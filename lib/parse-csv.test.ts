@@ -90,4 +90,18 @@ describe("parseCsv", () => {
       rows: [["x", "y"]],
     });
   });
+
+  it("strips a leading UTF-8 BOM so it isn't glued to the first header cell", () => {
+    // Excel and some mzmine/GNPS exports prepend a BOM (U+FEFF). Without
+    // stripping it, the first header would be "﻿name" and a header-name
+    // lookup would miss it.
+    expect(parseCsv("﻿name,score\nAla,0.9")).toEqual({
+      header: ["name", "score"],
+      rows: [["Ala", "0.9"]],
+    });
+  });
+
+  it("treats a BOM-only input as empty", () => {
+    expect(parseCsv("﻿")).toEqual({ header: [], rows: [] });
+  });
 });

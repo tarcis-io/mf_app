@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { type ReactNode } from "react";
 
 import { auth } from "@/auth";
 import AnnotationsCard, {
@@ -12,6 +11,7 @@ import BatchFilesCard, {
 import { StatusBadge } from "@/components/batch-status";
 import BatchesIcon from "@/components/batches-icon";
 import Card from "@/components/card";
+import InfoRow from "@/components/info-row";
 import LoggedInTemplate from "@/components/templates/logged-in-template";
 import { formatBatchDate } from "@/lib/format-batch-date";
 import { parseCsv } from "@/lib/parse-csv";
@@ -24,13 +24,15 @@ import {
 } from "@/lib/mf-service";
 
 /**
- * Render this route at request time, not as a prerendered static shell. The
- * shared nav (`AppShell`) calls `usePathname()`, whose value for a dynamic
- * `[id]` route is only known at runtime — prerendering would fail with
- * `CLIENT_HOOK_DYNAMIC`. Fine here: the page is per-user and fetches an uncached
- * batch anyway. Being request-time also lets this component read `params` and
- * fetch directly (no Suspense boundary needed), so one fetch feeds both the
- * page title (the batch name) and the card.
+ * `instant` is Next's route-segment config for the instant-navigation static
+ * shell (see `partialPrefetching` in `next.config.ts`); setting it `false`
+ * renders this route at request time instead of prerendering a shell. We need
+ * that because the shared nav (`AppShell`) calls `usePathname()`, whose value
+ * for a dynamic `[id]` route is only known at runtime — prerendering would fail
+ * with `CLIENT_HOOK_DYNAMIC`. Fine here: the page is per-user and fetches an
+ * uncached batch anyway. Being request-time also lets this component read
+ * `params` and fetch directly (no Suspense boundary needed), so one fetch feeds
+ * both the page title (the batch name) and the card.
  */
 export const instant = false;
 
@@ -114,41 +116,31 @@ function BatchCard({ batch }: { batch: Batch }) {
       }
     >
       <dl className="flex flex-col gap-3 text-sm">
-        <Row label="Name">
+        <InfoRow label="Name">
           <span className="font-medium text-foreground/80">{batch.name}</span>
-        </Row>
-        <Row label="ID">
+        </InfoRow>
+        <InfoRow label="ID">
           <span className="font-mono text-xs text-foreground/70">{batch.id}</span>
-        </Row>
-        <Row label="Created">
+        </InfoRow>
+        <InfoRow label="Created">
           <time dateTime={batch.created} className="text-foreground/80">
             {formatBatchDate(batch.created)}
           </time>
-        </Row>
-        <Row label="Status">
+        </InfoRow>
+        <InfoRow label="Status">
           <StatusBadge status={batch.status} />
-        </Row>
+        </InfoRow>
         {/* Surface mf_service's failure reason, but only for an errored batch
             with a message (error_message is set only when status is "error";
             guard both so a stray value on another status never shows). */}
         {batch.status === "error" && batch.error_message ? (
-          <Row label="Error">
+          <InfoRow label="Error">
             <span className="whitespace-pre-line break-words text-danger-text">
               {batch.error_message}
             </span>
-          </Row>
+          </InfoRow>
         ) : null}
       </dl>
     </Card>
-  );
-}
-
-/** One `<dt>/<dd>` info row: a muted label and a right-aligned value (mirrors the About page). */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-foreground/50">{label}</dt>
-      <dd className="min-w-0 text-right">{children}</dd>
-    </div>
   );
 }

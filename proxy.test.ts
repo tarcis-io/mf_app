@@ -141,6 +141,13 @@ describe("config.matcher", () => {
     ["/dashboard/reports", true],
     // A non-auth API route is still protected.
     ["/api/batches", true],
+    // Download proxy routes are asymmetric (see the two route handlers): the
+    // single-file path ends in an extension, so the matcher SKIPS it and its own
+    // 401 is the sole gate; the `archive` path has no extension, so the proxy
+    // still RUNS on it (an extra gate on top of the handler's check).
+    ["/api/batches/b1/files/results.csv", false],
+    ["/api/batches/b1/files/data.tsv", false],
+    ["/api/batches/b1/files/archive", true],
     // Auth.js endpoints → excluded (the OAuth flow must not be gated).
     ["/api/auth/callback/google", false],
     ["/api/auth/session", false],

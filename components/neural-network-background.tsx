@@ -9,6 +9,9 @@ interface Node {
   vy: number;
 }
 
+// `draw()` compares every node pair for links, so the per-frame cost is O(n²) in
+// NODE_COUNT (90 → ~4k distance checks/frame). Keep it modest — raising it
+// noticeably raises the continuous repaint cost on low-end devices.
 const NODE_COUNT = 90;
 const LINK_DISTANCE = 160;
 // Max per-frame drift (px) per axis; velocity is random in [-NODE_SPEED,

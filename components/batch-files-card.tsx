@@ -1,4 +1,5 @@
 import Card from "@/components/card";
+import { formatBytes } from "@/lib/format-bytes";
 import { type BatchFile } from "@/lib/mf-service";
 
 /**
@@ -8,22 +9,6 @@ import { type BatchFile } from "@/lib/mf-service";
  * take down the whole detail page — the Batch card still renders).
  */
 export type BatchFilesResult = { files: BatchFile[] } | { error: true };
-
-/** Format a byte count as a short human-readable size, e.g. `20 KB`, `1.4 MB`. */
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  // One decimal below 10 (e.g. 1.4 MB), whole numbers above (e.g. 20 KB).
-  const rounded = value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
-  return `${rounded} ${units[unit]}`;
-}
 
 /**
  * The batch's stored files: one row per file (name + size + a Download button),

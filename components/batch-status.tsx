@@ -23,11 +23,11 @@ export const STATUS_LABELS: Record<BatchStatus, string> = {
  * Used as the home card's dot and as the seed `StatusBadge` tints from.
  */
 export const STATUS_COLORS: Record<BatchStatus, string> = {
-  creating: "#94a3b8", // slate
-  created: "#3b82f6", // blue
-  processing: "#f59e0b", // amber
-  processed: "#22c55e", // green
-  error: "#ef4444", // red
+  creating: "#94a3b8",
+  created: "#3b82f6",
+  processing: "#f59e0b",
+  processed: "#22c55e",
+  error: "#ef4444",
 };
 
 /**

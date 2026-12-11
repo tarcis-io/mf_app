@@ -164,9 +164,14 @@ production OIDC token are server-only (see [Backend](#backend)):
 | `/api/batches/<id>/files/<filename>`    | Download one stored file.              | Authenticated |
 | `/api/batches/<id>/files/archive`       | Download all of a batch's files (zip). | Authenticated |
 
-These end in a file extension, so the `proxy.ts` matcher deliberately **skips**
-them — each handler is therefore its own auth boundary and checks the session
-itself (returning `401` when anonymous), rather than relying on the proxy.
+Both handlers check the session themselves (returning `401` when anonymous), so
+each is its own auth boundary. The two routes relate to the `proxy.ts` matcher
+differently, though: the single-file path ends in a file extension
+(`.csv`/`.tsv`), which the matcher excludes, so there the handler's own check is
+the **sole** gate; the `archive` path has no extension, so the proxy still runs
+on it and redirects an anonymous request to `/login` **before** the handler —
+its session check is then a second, defense-in-depth gate. `proxy.test.ts` pins
+this asymmetry.
 
 Two full-page error states are not routes but render for any path: a **404**
 (`app/not-found.tsx`, shown for unmatched routes) and a **generic error**
@@ -200,14 +205,14 @@ the three server-side entry modules — `auth.ts` (Auth.js config and the
 required env vars), and `proxy.ts` (route protection; the CSP lives in
 `lib/content-security-policy.ts`). Everything else is organized by directory:
 
-| Directory     | Contents                                                                                                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`        | App Router routes (see [Pages](#pages)), plus the root `layout.tsx`, `globals.css`, the `error`/`not-found` boundaries, and the server actions colocated with them.                                                 |
-| `components/` | React components — shared primitives (`card`, `dialog`, `dialog-parts`), the batch features (cards, list, the new/edit/delete dialogs), and `templates/` (the logged-in shell: `logged-in-template` → `app-shell`). |
-| `lib/`        | Framework-agnostic logic — `mf-service` (the server-side backend client), `user-batches`, `content-security-policy`, `app-info`, `theme`, `format-batch-date`, `download-proxy`.                                    |
-| `scripts/`    | `generate-env.mjs` (`pnpm setup`).                                                                                                                                                                                  |
-| `test/`       | Shared test helpers (`factories`, `mocks`, `colors`, `matchmedia`).                                                                                                                                                 |
-| `types/`      | `next-auth.d.ts` (Auth.js type augmentation for `session.user.id`).                                                                                                                                                 |
+| Directory     | Contents                                                                                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`        | App Router routes (see [Pages](#pages)), plus the root `layout.tsx`, `globals.css`, the `error`/`not-found` boundaries, and the server actions colocated with them.                                                             |
+| `components/` | React components — shared primitives (`card`, `dialog`, `dialog-parts`, `info-row`), the batch features (cards, list, the new/edit/delete dialogs), and `templates/` (the logged-in shell: `logged-in-template` → `app-shell`). |
+| `lib/`        | Framework-agnostic logic — `mf-service` (the server-side backend client), `user-batches`, `content-security-policy`, `app-info`, `theme`, `format-batch-date`, `format-bytes`, `download-proxy`.                                |
+| `scripts/`    | `generate-env.mjs` (`pnpm setup`).                                                                                                                                                                                              |
+| `test/`       | Shared test helpers (`factories`, `mocks`, `colors`, `matchmedia`).                                                                                                                                                             |
+| `types/`      | `next-auth.d.ts` (Auth.js type augmentation for `session.user.id`).                                                                                                                                                             |
 
 Tests live beside the code they cover as `*.test.ts(x)`.
 

@@ -89,9 +89,21 @@ export default function StatusFilterSelect({
     [onChange, close],
   );
 
-  // Move focus into the list when it opens; focus the active option element.
+  // Roving `aria-activedescendant`: focus stays on the listbox itself (which
+  // owns `aria-activedescendant`); options are "virtually" active and never take
+  // real DOM focus. Move focus onto the list when it opens so keys reach it.
   useEffect(() => {
-    if (open) listRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.focus();
+    if (open) listRef.current?.focus();
+  }, [open]);
+
+  // Keep the active option scrolled into view as the user navigates, without
+  // focusing it. `scrollIntoView` isn't implemented in jsdom, so it's optional-
+  // chained to stay a no-op under test.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current
+      ?.querySelector<HTMLElement>('[data-active="true"]')
+      ?.scrollIntoView?.({ block: "nearest" });
   }, [open, activeIndex]);
 
   // Close on a click outside the whole control.
@@ -178,6 +190,9 @@ export default function StatusFilterSelect({
       {open ? (
         <ul
           ref={listRef}
+          // Focused programmatically on open (roving activedescendant), so it
+          // needs to be focusable but not a Tab stop.
+          tabIndex={-1}
           role="listbox"
           aria-labelledby={labelId}
           aria-activedescendant={optionId(activeIndex)}
