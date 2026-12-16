@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+/*
+ * Theme tokens. Each palette's values are written exactly once and shared by
+ * two selectors, so light and dark can never drift between the "System" and the
+ * explicit cases. The active palette is decided by, in increasing precedence:
+ *   1. The light palette on `:root` — the baseline, applied unless something
+ *      below overrides it.
+ *   2. `@media (prefers-color-scheme: dark)` scoped to `:root:not([data-theme])`
+ *      — the dark palette for the "System" choice only (no explicit override).
+ *      This is what makes System follow the OS with no JavaScript and no flash
+ *      on first paint; scoping it to `:not([data-theme])` means an explicit
+ *      choice below always wins without relying on selector-specificity order.
+ *   3. `html[data-theme="light" | "dark"]` — an explicit user choice from the
+ *      Settings radio, which wins over the OS preference. The theme-init script
+ *      (see `lib/theme.ts`, injected in `app/layout.tsx`) sets this attribute
+ *      before first paint; the radio sets it live. When the choice is "System"
+ *      the attribute is absent, so layer 2 governs.
+ *
+ * Only the raw color values differ between light and dark; the `@theme inline`
+ * mapping below is palette-agnostic.
+ */
+
+/* Light palette: the baseline, and the explicit "Light" choice (which forces it
+   regardless of OS). Written once, shared by both selectors. */
+:root,
+html[data-theme="light"] {
+  --background: #ffffff;
+  --foreground: #000000;
+  --primary: #f97316;
+  --primary-hover: #ea580c;
+  --sidebar: #1e293b;
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-muted: #94a3b8;
+  --sidebar-hover: #334155;
+  --sidebar-border: #334155;
+  color-scheme: light;
+}
+
+/*
+ * Destructive ("danger") palette — the delete button and the form error banners
+ * / invalid-field styling. Single source of truth for the reds that were
+ * previously hardcoded hex across the three batch dialogs and the list's delete
+ * action. These read legibly on both the light and dark surfaces, so (like
+ * --primary) they're defined once on :root and inherit regardless of
+ * `data-theme`; they're not re-stated in the dark blocks below.
+ *   - --danger          the base red: solid borders, the focus ring, the
+ *                        invalid-field border, and (via /opacity utilities) the
+ *                        faint banner/hover tints.
+ *   - --danger-strong   the solid delete-button background.
+ *   - --danger-text     red text on a light tint (banner text, field hints) and
+ *                        the delete button's hover background.
+ * (The status "error" red lives separately in batch-status.tsx: it's one of the
+ * five lifecycle indicator colors, not part of this destructive-action palette.)
+ */
+:root {
+  --danger: #ef4444;
+  --danger-strong: #dc2626;
+  --danger-text: #b91c1c;
+}
+
+/* Dark palette: the "System" choice when the OS prefers dark (no explicit
+   override), and the explicit "Dark" choice. Written once, shared by both.
+   A slate-900 surface with a near-white foreground; the orange brand primary is
+   kept (it reads well on dark), and the sidebar is nudged a touch darker so it
+   still separates from the now-dark main surface. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --background: #0f172a;
+    --foreground: #e2e8f0;
+    --primary: #f97316;
+    --primary-hover: #fb923c;
+    --sidebar: #0b1220;
+    --sidebar-foreground: #e2e8f0;
+    --sidebar-muted: #94a3b8;
+    --sidebar-hover: #1e293b;
+    --sidebar-border: #1e293b;
+    color-scheme: dark;
+  }
+}
+
+html[data-theme="dark"] {
+  --background: #0f172a;
+  --foreground: #e2e8f0;
+  --primary: #f97316;
+  --primary-hover: #fb923c;
+  --sidebar: #0b1220;
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-muted: #94a3b8;
+  --sidebar-hover: #1e293b;
+  --sidebar-border: #1e293b;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-danger: var(--danger);
+  --color-danger-strong: var(--danger-strong);
+  --color-danger-text: var(--danger-text);
+  --font-sans: var(--font-inter);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
