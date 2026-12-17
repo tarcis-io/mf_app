@@ -185,4 +185,115 @@ describe("SheetTable", () => {
 
     expect(screen.getByText("No score rows.")).toBeInTheDocument();
   });
+
+  describe("contains-text filter", () => {
+    /** Type `text` into the open dialog's "Contains text" field. */
+    function typeContains(text: string) {
+      fireEvent.change(screen.getByRole("textbox", { name: /contains text/i }), {
+        target: { value: text },
+      });
+    }
+
+    it("keeps only rows whose cell contains the typed text (substring match)", () => {
+      render(
+        <SheetTable
+          header={["Compound"]}
+          rows={[["HELLO"], ["WORLD"], ["GOODBYE"]]}
+          noRowsText="No rows."
+        />,
+      );
+
+      openColumnFilter("Compound");
+      typeContains("el"); // substring of HELLO, not of WORLD/GOODBYE
+
+      expect(dataRows()).toHaveLength(1);
+      expect(screen.getByRole("cell", { name: "HELLO" })).toBeInTheDocument();
+    });
+
+    it("ignores case: lowercase query matches an uppercase cell", () => {
+      // The example from the spec: value "HELLO" contains the filter "el".
+      render(
+        <SheetTable header={["Compound"]} rows={[["HELLO"], ["WORLD"]]} noRowsText="No rows." />,
+      );
+
+      openColumnFilter("Compound");
+      typeContains("el");
+
+      expect(dataRows()).toHaveLength(1);
+      expect(screen.getByRole("cell", { name: "HELLO" })).toBeInTheDocument();
+    });
+
+    it("ignores case the other way: uppercase query matches a lowercase cell", () => {
+      render(
+        <SheetTable header={["Compound"]} rows={[["hello"], ["world"]]} noRowsText="No rows." />,
+      );
+
+      openColumnFilter("Compound");
+      typeContains("EL");
+
+      expect(dataRows()).toHaveLength(1);
+      expect(screen.getByRole("cell", { name: "hello" })).toBeInTheDocument();
+    });
+
+    it("marks the column active and clears the text via Clear", () => {
+      render(
+        <SheetTable header={["Compound"]} rows={[["Alanine"], ["Glycine"]]} noRowsText="No rows." />,
+      );
+
+      const button = screen.getByRole("button", { name: "Filter Compound" });
+      expect(button).toHaveAttribute("aria-pressed", "false");
+
+      openColumnFilter("Compound");
+      typeContains("ala");
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      expect(dataRows()).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+
+      expect(screen.getByRole("textbox", { name: /contains text/i })).toHaveValue("");
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      expect(dataRows()).toHaveLength(2);
+    });
+
+    it("treats whitespace-only input as no filter", () => {
+      render(
+        <SheetTable header={["Compound"]} rows={[["Alanine"], ["Glycine"]]} noRowsText="No rows." />,
+      );
+
+      openColumnFilter("Compound");
+      typeContains("   ");
+
+      // Nothing is filtered, and the column reads as inactive.
+      expect(dataRows()).toHaveLength(2);
+      expect(
+        screen.getByRole("button", { name: "Filter Compound" }),
+      ).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("combines a contains filter with another column's non-empty filter", () => {
+      render(
+        <SheetTable
+          header={["Compound", "Score"]}
+          rows={[
+            ["Alanine", "0.9"], // contains "al" AND has a Score
+            ["Alanine", ""], // contains "al" but no Score
+            ["Glycine", "0.8"], // has a Score but no "al"
+          ]}
+          noRowsText="No rows."
+        />,
+      );
+
+      openColumnFilter("Compound");
+      typeContains("al");
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+
+      openColumnFilter("Score");
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: /only rows with a value/i }),
+      );
+
+      expect(dataRows()).toHaveLength(1);
+      expect(screen.getByText("1 of 3 rows")).toBeInTheDocument();
+    });
+  });
 });

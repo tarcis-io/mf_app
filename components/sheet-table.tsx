@@ -6,13 +6,24 @@ import Dialog from "@/components/dialog";
 import { DialogFooter, PrimaryButton, SecondaryButton } from "@/components/dialog-parts";
 
 /**
- * The filters a single column can have. One for now — hide rows whose cell in
- * this column is empty — but shaped as an object so more can be added without
- * touching the row-matching or dialog wiring.
+ * The filters a single column can have, applied together (a row must satisfy
+ * every one that's set): keep only non-empty cells, and/or keep only cells that
+ * contain a given substring (case-insensitive). Shaped as an object so more can
+ * be added without touching the row-matching or dialog wiring.
  */
 interface ColumnFilter {
   /** Keep only rows whose cell in this column has a value (non-empty). */
   nonEmpty: boolean;
+  /** Keep only rows whose cell contains this text (case-insensitive, trimmed); `""` is off. */
+  contains: string;
+}
+
+/** A column with nothing filtered. */
+const NO_FILTER: ColumnFilter = { nonEmpty: false, contains: "" };
+
+/** Whether a filter actually constrains anything (so inactive columns can be dropped). */
+function isActive(filter: ColumnFilter): boolean {
+  return filter.nonEmpty || filter.contains.trim() !== "";
 }
 
 /** A column's display name, or a positional fallback when the header cell is blank. */
@@ -24,6 +35,16 @@ function columnLabel(header: string[], index: number): string {
 /** Whether a cell counts as having a value (non-empty after trimming). */
 function hasValue(cell: string | undefined): boolean {
   return (cell ?? "").trim() !== "";
+}
+
+/** Whether a cell passes a column's combined filter. */
+function matchesFilter(cell: string | undefined, filter: ColumnFilter): boolean {
+  const value = cell ?? "";
+  if (filter.nonEmpty && !hasValue(value)) return false;
+  const needle = filter.contains.trim().toLowerCase();
+  // Case-insensitive substring: cell "HELLO" contains needle "el".
+  if (needle !== "" && !value.toLowerCase().includes(needle)) return false;
+  return true;
 }
 
 interface SheetTableProps {
@@ -40,8 +61,8 @@ interface SheetTableProps {
  * (Annotations, Abundances) via {@link SheetTableCard}. The data is read
  * server-side; this client island adds per-column filtering: each header carries
  * a filter button that opens a small dialog, and active filters combine (a row
- * shows only if it passes every column's filter). The one filter today keeps
- * rows whose cell in that column is non-empty.
+ * shows only if it passes every column's filter). Each column offers two: keep
+ * only non-empty cells, and a case-insensitive "contains text" match.
  */
 export default function SheetTable({ header, rows, noRowsText }: SheetTableProps) {
   // Per-column filters, keyed by column index; a column is absent until it has
@@ -50,23 +71,33 @@ export default function SheetTable({ header, rows, noRowsText }: SheetTableProps
   // The column whose filter dialog is open, or null when none is.
   const [openColumn, setOpenColumn] = useState<number | null>(null);
 
-  const activeColumns = Object.keys(filters).length;
+  const activeColumns = Object.values(filters).filter(isActive).length;
+
+  // A column's button lights up only when its stored filter actually constrains
+  // rows — a whitespace-only "contains" is kept for the text field but is inert.
+  const columnActive = (index: number) => {
+    const filter = filters[index];
+    return filter !== undefined && isActive(filter);
+  };
 
   const filtered = useMemo(() => {
-    const columns = Object.entries(filters)
-      .filter(([, f]) => f.nonEmpty)
-      .map(([col]) => Number(col));
-    if (columns.length === 0) return rows;
-    // AND across columns: a row survives only if every filtered column has a value.
-    return rows.filter((row) => columns.every((col) => hasValue(row[col])));
+    const active = Object.entries(filters)
+      .map(([col, f]) => [Number(col), f] as const)
+      .filter(([, f]) => isActive(f));
+    if (active.length === 0) return rows;
+    // AND across columns: a row survives only if it passes every active filter.
+    return rows.filter((row) =>
+      active.every(([col, f]) => matchesFilter(row[col], f)),
+    );
   }, [rows, filters]);
 
   const setColumnFilter = (col: number, next: ColumnFilter) => {
     setFilters((prev) => {
       const copy = { ...prev };
-      // Drop the key entirely when nothing is active, so the "no filters" fast
-      // path and the active-column count stay accurate.
-      if (next.nonEmpty) {
+      // Retain whatever the user entered (so the text field shows it verbatim),
+      // dropping the column only when it's back to the default. Whether a stored
+      // filter actually constrains rows is decided by `isActive` at the use sites.
+      if (next.nonEmpty || next.contains !== "") {
         copy[col] = next;
       } else {
         delete copy[col];
@@ -93,7 +124,7 @@ export default function SheetTable({ header, rows, noRowsText }: SheetTableProps
                     <span className="flex items-center gap-1.5">
                       <span>{cell}</span>
                       <ColumnFilterButton
-                        active={filters[i]?.nonEmpty === true}
+                        active={columnActive(i)}
                         columnName={columnLabel(header, i)}
                         onClick={() => setOpenColumn(i)}
                       />
@@ -149,7 +180,7 @@ export default function SheetTable({ header, rows, noRowsText }: SheetTableProps
         {openColumn !== null ? (
           <ColumnFilterBody
             columnName={columnLabel(header, openColumn)}
-            filter={filters[openColumn] ?? { nonEmpty: false }}
+            filter={filters[openColumn] ?? NO_FILTER}
             onChange={(next) => setColumnFilter(openColumn, next)}
             onDone={() => setOpenColumn(null)}
           />
@@ -222,16 +253,18 @@ function ColumnFilterBody({
   onDone: () => void;
 }) {
   const checkboxId = useId();
-  const hintId = useId();
+  const checkboxHintId = useId();
+  const containsId = useId();
+  const containsHintId = useId();
   return (
     <>
-      <div className="flex flex-col gap-4 px-6 py-5">
+      <div className="flex flex-col gap-5 px-6 py-5">
         <div className="flex items-start gap-3">
           <input
             id={checkboxId}
             type="checkbox"
             checked={filter.nonEmpty}
-            aria-describedby={hintId}
+            aria-describedby={checkboxHintId}
             onChange={(event) =>
               onChange({ ...filter, nonEmpty: event.target.checked })
             }
@@ -244,20 +277,42 @@ function ColumnFilterBody({
             >
               Only rows with a value
             </label>
-            <span id={hintId} className="text-xs text-foreground/50">
+            <span id={checkboxHintId} className="text-xs text-foreground/50">
               Hide rows where{" "}
               <span className="font-medium text-foreground/70">{columnName}</span>{" "}
               is empty.
             </span>
           </div>
         </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor={containsId}
+            className="text-sm font-medium text-foreground"
+          >
+            Contains text
+          </label>
+          <input
+            id={containsId}
+            type="text"
+            value={filter.contains}
+            aria-describedby={containsHintId}
+            onChange={(event) =>
+              onChange({ ...filter, contains: event.target.value })
+            }
+            placeholder="Type to filter…"
+            className="h-10 w-full rounded-lg border border-foreground/15 bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-foreground/40 hover:border-foreground/25 focus-visible:border-foreground/25 focus-visible:ring-2 focus-visible:ring-primary"
+          />
+          <span id={containsHintId} className="text-xs text-foreground/50">
+            Case-insensitive; keeps rows where{" "}
+            <span className="font-medium text-foreground/70">{columnName}</span>{" "}
+            contains this text.
+          </span>
+        </div>
       </div>
 
       <DialogFooter>
-        <SecondaryButton
-          onClick={() => onChange({ ...filter, nonEmpty: false })}
-          disabled={!filter.nonEmpty}
-        >
+        <SecondaryButton onClick={() => onChange(NO_FILTER)} disabled={!isActive(filter)}>
           Clear
         </SecondaryButton>
         <PrimaryButton type="button" onClick={onDone}>
