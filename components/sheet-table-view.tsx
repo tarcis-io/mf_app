@@ -31,9 +31,10 @@ interface SheetTableViewProps {
  *
  * Today the one card-level filter is "Group the Feature IDs", offered only when
  * the sheet has the columns it needs (so in practice only on Annotations; see
- * `@/lib/group-features`). The button and dialog appear whenever at least one
- * card filter applies, so another sheet (e.g. Abundances) can gain its own later
- * by adding to that set.
+ * `@/lib/group-features`). The filter button is always shown for a consistent
+ * header, but is disabled when no card filter applies (e.g. Abundances, or
+ * Annotations without the grouping columns); another sheet can gain its own
+ * later by adding to the set of card filters.
  */
 export default function SheetTableView({
   id,
@@ -63,12 +64,11 @@ export default function SheetTableView({
       title={title}
       icon={icon}
       actions={
-        hasCardFilters ? (
-          <CardFilterButton
-            active={groupActive}
-            onClick={() => setFilterOpen(true)}
-          />
-        ) : undefined
+        <CardFilterButton
+          active={groupActive}
+          disabled={!hasCardFilters}
+          onClick={() => setFilterOpen(true)}
+        />
       }
     >
       <SheetTable
@@ -99,26 +99,36 @@ export default function SheetTableView({
   );
 }
 
-/** The card-header filter trigger (right of the title). Filled funnel when a card filter is active. */
+/**
+ * The card-header filter trigger (right of the title). Always rendered so the
+ * header is consistent across cards, but `disabled` when the card has no
+ * applicable filter (e.g. Abundances, or Annotations without the grouping
+ * columns). Filled funnel when a card filter is active.
+ */
 function CardFilterButton({
   active,
+  disabled,
   onClick,
 }: {
   active: boolean;
+  disabled: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-label="Filters"
       aria-haspopup="dialog"
       aria-pressed={active}
-      title="Filters"
-      className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none ${
-        active
-          ? "bg-primary/[.12] text-primary"
-          : "text-foreground/50 hover:bg-foreground/[.06] hover:text-foreground"
+      title={disabled ? "No filters available for this table" : "Filters"}
+      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${
+        disabled
+          ? "text-foreground/50"
+          : active
+            ? "cursor-pointer bg-primary/[.12] text-primary"
+            : "cursor-pointer text-foreground/50 hover:bg-foreground/[.06] hover:text-foreground"
       }`}
     >
       <svg

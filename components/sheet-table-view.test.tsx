@@ -45,17 +45,34 @@ function enableGrouping() {
 }
 
 describe("SheetTableView", () => {
-  it("shows the card filter button when the sheet can be grouped", () => {
+  it("shows an enabled card filter button when the sheet can be grouped", () => {
     renderView(GROUPABLE);
-    expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filters" })).toBeEnabled();
   });
 
-  it("hides the card filter button when no card filter applies", () => {
+  it("still shows the card filter button when no card filter applies, but disabled", () => {
     renderView({
       header: ["sample", "intensity"],
       rows: [["S1", "1200"]],
     });
-    expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
+
+    const button = screen.getByRole("button", { name: "Filters" });
+    expect(button).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    // Disabled → can't open the dialog (no grouping toggle reachable).
+    fireEvent.click(button);
+    expect(
+      screen.queryByRole("checkbox", { name: /group the feature ids/i }),
+    ).toBeNull();
+  });
+
+  it("disables the button when a sheet has data but lacks the grouping columns", () => {
+    // Has a table (so SheetTableView renders) but no Feature ID column → disabled.
+    renderView({
+      header: ["Compound MZmine", "SMILES MZmine"],
+      rows: [["caffeine", "C8H10"]],
+    });
+    expect(screen.getByRole("button", { name: "Filters" })).toBeDisabled();
   });
 
   it("renders the table ungrouped until the filter is turned on", () => {
