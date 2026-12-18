@@ -87,6 +87,18 @@ export default function SheetTableView({
   const [groupingId, setGroupingId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
 
+  // Clear the card filters when a fresh dataset arrives. The page re-fetches
+  // uncached on every visit, so navigating away and back hands down a new `rows`
+  // array — reset then, matching how the per-column filters start clean on
+  // revisit. In-page interaction keeps the same `rows` reference, so an active
+  // grouping is left untouched. (React's "adjust state during render" pattern.)
+  const [renderedRows, setRenderedRows] = useState(rows);
+  if (rows !== renderedRows) {
+    setRenderedRows(rows);
+    setGroupingId(null);
+    setFilterOpen(false);
+  }
+
   const hasCardFilters = available.length > 0;
   // Resolve against the available set, so a stale id can never apply.
   const activeGrouping = available.find((g) => g.id === groupingId) ?? null;

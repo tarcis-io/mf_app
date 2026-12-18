@@ -143,6 +143,33 @@ describe("SheetTableView", () => {
     expect(dataRows()).toHaveLength(4);
   });
 
+  it("clears the active grouping when fresh data arrives (navigating back re-fetches)", () => {
+    const view = (rows: string[][]) => (
+      <SheetTableView
+        id="sheet"
+        title="Annotations"
+        icon={<svg aria-hidden="true" />}
+        header={MZMINE_GROUPABLE.header}
+        rows={rows}
+        noRowsText="No rows."
+      />
+    );
+    const { rerender } = render(view(MZMINE_GROUPABLE.rows));
+
+    enableMzmineGrouping();
+    const button = screen.getByRole("button", { name: "Filters" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("123, 234, 345")).toBeInTheDocument();
+
+    // A new rows array (fresh reference) stands in for the page re-fetching on
+    // return; the grouping should reset like the per-column filters do.
+    rerender(view(MZMINE_GROUPABLE.rows.map((row) => [...row])));
+
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText("123, 234, 345")).toBeNull();
+    expect(dataRows()).toHaveLength(4);
+  });
+
   describe("with both MZmine and GNPS groupings available", () => {
     it("offers both toggles", () => {
       renderView(BOTH_GROUPABLE);
