@@ -58,6 +58,12 @@ interface SheetTableProps {
    * merged cell whose source rows disagreed. Omitted when nothing is grouped.
    */
   conflicts?: boolean[][];
+  /**
+   * The sheet's original row count, before any card-level transform (grouping)
+   * reduced `rows`. The footer reads "X of Y rows" against this, so grouping
+   * counts as a filter. Defaults to `rows.length` when the rows aren't derived.
+   */
+  totalRows?: number;
   /** Note shown when the sheet has columns but no data rows at all. */
   noRowsText: string;
 }
@@ -74,6 +80,7 @@ export default function SheetTable({
   header,
   rows,
   conflicts,
+  totalRows,
   noRowsText,
 }: SheetTableProps) {
   // Per-column filters, keyed by column index; a column is absent until it has
@@ -82,7 +89,9 @@ export default function SheetTable({
   // The column whose filter dialog is open, or null when none is.
   const [openColumn, setOpenColumn] = useState<number | null>(null);
 
-  const activeColumns = Object.values(filters).filter(isActive).length;
+  // The headline total: the sheet's original rows, so grouping (which shrinks
+  // `rows`) reads as a filter in the footer. Column filters shrink it further.
+  const total = totalRows ?? rows.length;
 
   // A column's button lights up only when its stored filter actually constrains
   // rows — a whitespace-only "contains" is kept for the text field but is inert.
@@ -180,14 +189,14 @@ export default function SheetTable({
         </div>
       </div>
 
-      {rows.length === 0 ? (
+      {total === 0 ? (
         <p className="mt-3 text-sm text-foreground/50">{noRowsText}</p>
       ) : filtered.length === 0 ? (
         <p className="mt-3 text-sm text-foreground/50">No rows match the filters.</p>
       ) : (
         <p className="mt-3 text-xs text-foreground/40">
-          {activeColumns > 0
-            ? `${filtered.length} of ${rows.length} rows`
+          {filtered.length < total
+            ? `${filtered.length} of ${total} rows`
             : `${filtered.length} ${filtered.length === 1 ? "row" : "rows"}`}
         </p>
       )}

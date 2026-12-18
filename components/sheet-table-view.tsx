@@ -125,6 +125,7 @@ export default function SheetTableView({
         header={header}
         rows={display.rows}
         conflicts={display.conflicts}
+        totalRows={rows.length}
         noRowsText={noRowsText}
       />
 

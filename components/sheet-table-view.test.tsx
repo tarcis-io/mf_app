@@ -115,6 +115,19 @@ describe("SheetTableView", () => {
     expect(screen.getByText("123, 234, 345")).toBeInTheDocument();
   });
 
+  it("counts grouping as a filter in the footer (X of Y rows)", () => {
+    renderView(MZMINE_GROUPABLE);
+
+    // Ungrouped: the plain total of the four source rows.
+    expect(screen.getByText("4 rows")).toBeInTheDocument();
+
+    enableMzmineGrouping();
+
+    // Grouped 4 → 2, shown against the original total rather than as its own.
+    expect(screen.getByText("2 of 4 rows")).toBeInTheDocument();
+    expect(screen.queryByText("2 rows")).toBeNull();
+  });
+
   it("flags conflicting merged cells (red) and leaves agreed cells unflagged", () => {
     renderView(MZMINE_GROUPABLE);
 
