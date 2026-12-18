@@ -5,6 +5,7 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import Card from "@/components/card";
 import Dialog from "@/components/dialog";
 import { DialogFooter, PrimaryButton, SecondaryButton } from "@/components/dialog-parts";
+import FunnelIcon from "@/components/funnel-icon";
 import SheetTable from "@/components/sheet-table";
 import {
   canGroupFeatures,
@@ -106,18 +107,20 @@ export default function SheetTableView({
   }
 
   const hasCardFilters = available.length > 0;
-  // True when at least one *available* grouping is on (a stale id never counts).
-  const groupActive = available.some((g) => activeIds.includes(g.id));
+  // The specs for the groupings currently on (resolved against `available`, so a
+  // stale id never counts). Combining two means a row must match all of them.
+  const activeSpecs = useMemo(
+    () => available.filter((g) => activeIds.includes(g.id)).map((g) => g.spec),
+    [available, activeIds],
+  );
+  const groupActive = activeSpecs.length > 0;
 
   const display = useMemo(() => {
-    const specs = available
-      .filter((g) => activeIds.includes(g.id))
-      .map((g) => g.spec);
-    if (specs.length === 0) {
+    if (activeSpecs.length === 0) {
       return { rows, conflicts: undefined as boolean[][] | undefined };
     }
-    return groupFeatures(header, rows, specs);
-  }, [available, activeIds, header, rows]);
+    return groupFeatures(header, rows, activeSpecs);
+  }, [activeSpecs, header, rows]);
 
   const toggleGrouping = (id: string, on: boolean) =>
     setActiveIds((prev) =>
@@ -199,18 +202,7 @@ function CardFilterButton({
             : "cursor-pointer text-foreground/50 hover:bg-foreground/[.06] hover:text-foreground"
       }`}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill={active ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-4 w-4"
-      >
-        <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />
-      </svg>
+      <FunnelIcon filled={active} className="h-4 w-4" />
     </button>
   );
 }
@@ -233,6 +225,11 @@ function CardFilterBody({
   onClear: () => void;
   onDone: () => void;
 }) {
+  // Each toggle's description covers its own columns; when more than one is on,
+  // the groupings combine (a row must match them all), which this note explains.
+  const combined =
+    groupings.filter((g) => activeIds.includes(g.id)).length > 1;
+
   return (
     <>
       <div className="flex flex-col gap-5 px-6 py-5">
@@ -245,6 +242,13 @@ function CardFilterBody({
             onChange={(on) => onToggle(grouping.id, on)}
           />
         ))}
+
+        {combined ? (
+          <p className="text-xs text-foreground/50">
+            With more than one selected, a row is grouped only if it matches all
+            the selected groupings.
+          </p>
+        ) : null}
       </div>
 
       <DialogFooter>

@@ -4,6 +4,7 @@ import { useId, useMemo, useState } from "react";
 
 import Dialog from "@/components/dialog";
 import { DialogFooter, PrimaryButton, SecondaryButton } from "@/components/dialog-parts";
+import FunnelIcon from "@/components/funnel-icon";
 
 /**
  * The filters a single column can have, applied together (a row must satisfy
@@ -26,10 +27,16 @@ function isActive(filter: ColumnFilter): boolean {
   return filter.nonEmpty || filter.contains.trim() !== "";
 }
 
-/** A column's display name, or a positional fallback when the header cell is blank. */
+/**
+ * A column's label for its filter control: the header name, or a positional
+ * fallback when it's blank. When the same name repeats in the header, the
+ * position is appended so each control's accessible name stays unique.
+ */
 function columnLabel(header: string[], index: number): string {
   const name = header[index]?.trim();
-  return name ? name : `Column ${index + 1}`;
+  if (!name) return `Column ${index + 1}`;
+  const isDuplicate = header.filter((cell) => cell.trim() === name).length > 1;
+  return isDuplicate ? `${name} (column ${index + 1})` : name;
 }
 
 /** Whether a cell counts as having a value (non-empty after trimming). */
@@ -247,26 +254,8 @@ function ColumnFilterButton({
           : "text-foreground/40 hover:bg-foreground/[.06] hover:text-foreground"
       }`}
     >
-      <FunnelIcon filled={active} />
+      <FunnelIcon filled={active} className="h-3.5 w-3.5" />
     </button>
-  );
-}
-
-/** Funnel glyph for the column filter button; outlined normally, filled when active. */
-function FunnelIcon({ filled }: { filled: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill={filled ? "currentColor" : "none"}
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-3.5 w-3.5"
-    >
-      <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />
-    </svg>
   );
 }
 
@@ -345,7 +334,12 @@ function ColumnFilterBody({
       </div>
 
       <DialogFooter>
-        <SecondaryButton onClick={() => onChange(NO_FILTER)} disabled={!isActive(filter)}>
+        {/* Enabled whenever anything is entered — including whitespace-only text
+            that doesn't actually filter — so the field can always be wiped. */}
+        <SecondaryButton
+          onClick={() => onChange(NO_FILTER)}
+          disabled={!filter.nonEmpty && filter.contains === ""}
+        >
           Clear
         </SecondaryButton>
         <PrimaryButton type="button" onClick={onDone}>

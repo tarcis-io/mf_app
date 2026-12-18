@@ -307,6 +307,22 @@ describe("SheetTableView", () => {
       ).toBeInTheDocument();
     });
 
+    it("notes the combined behaviour only once more than one grouping is selected", () => {
+      renderView(BOTH_GROUPABLE);
+      openDialog();
+
+      const note = /matches all the selected groupings/i;
+      expect(screen.queryByText(note)).toBeNull();
+
+      // One selected → still no combined note.
+      fireEvent.click(screen.getByRole("checkbox", { name: MZMINE_TOGGLE }));
+      expect(screen.queryByText(note)).toBeNull();
+
+      // Both selected → the note appears.
+      fireEvent.click(screen.getByRole("checkbox", { name: GNPS_TOGGLE }));
+      expect(screen.getByText(note)).toBeInTheDocument();
+    });
+
     it("clears every active grouping when fresh data arrives", () => {
       const view = (rows: string[][]) => (
         <SheetTableView

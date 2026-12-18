@@ -44,6 +44,24 @@ describe("SheetTable", () => {
     ).toBeInTheDocument();
   });
 
+  it("disambiguates the filter control when a column name repeats", () => {
+    render(
+      <SheetTable
+        header={["Score", "Score"]}
+        rows={[["1", "2"]]}
+        noRowsText="No rows."
+      />,
+    );
+
+    // Both columns are "Score"; each control's name gets a position suffix.
+    expect(
+      screen.getByRole("button", { name: "Filter Score (column 1)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Filter Score (column 2)" }),
+    ).toBeInTheDocument();
+  });
+
   it("opens a per-column dialog titled for that column", () => {
     render(
       <SheetTable
@@ -316,6 +334,8 @@ describe("SheetTable", () => {
       expect(
         screen.getByRole("button", { name: "Filter Compound" }),
       ).toHaveAttribute("aria-pressed", "false");
+      // Clear stays enabled so the stray whitespace can be wiped.
+      expect(screen.getByRole("button", { name: "Clear" })).toBeEnabled();
     });
 
     it("combines a contains filter with another column's non-empty filter", () => {
