@@ -38,7 +38,12 @@ const MZMINE_GROUPABLE = {
   ],
 };
 
-/** A sheet with both MZmine and GNPS annotation columns, where the two groupings differ. */
+/**
+ * A sheet with both MZmine and GNPS columns, built so the three groupings differ:
+ *   - MZmine only  → merges 1,2,3 (shared MZmine key) → "1, 2, 3"
+ *   - GNPS only    → merges 1,2,4 (shared GNPS key)    → "1, 2, 4"
+ *   - both (all 4) → merges only 1,2                    → "1, 2"
+ */
 const BOTH_GROUPABLE = {
   header: [
     "Feature ID",
@@ -48,9 +53,10 @@ const BOTH_GROUPABLE = {
     "SMILES GNPS",
   ],
   rows: [
-    ["1", "mzA", "smA", "gX", "sgX"], // MZmine key A ; GNPS key X
-    ["2", "mzA", "smA", "gY", "sgY"], // MZmine key A ; GNPS key Y
-    ["3", "mzB", "smB", "gX", "sgX"], // MZmine key B ; GNPS key X
+    ["1", "mzA", "smA", "gX", "sgX"],
+    ["2", "mzA", "smA", "gX", "sgX"], // identical to row 1 on all four keys
+    ["3", "mzA", "smA", "gY", "sgY"], // same MZmine key, different GNPS key
+    ["4", "mzB", "smB", "gX", "sgX"], // different MZmine key, same GNPS key
   ],
 };
 
@@ -192,17 +198,17 @@ describe("SheetTableView", () => {
       expect(screen.getByRole("checkbox", { name: GNPS_TOGGLE })).toBeInTheDocument();
     });
 
-    it("groups by the GNPS columns when the GNPS toggle is chosen", () => {
+    it("groups by the GNPS columns when only the GNPS toggle is chosen", () => {
       renderView(BOTH_GROUPABLE);
       openDialog();
       fireEvent.click(screen.getByRole("checkbox", { name: GNPS_TOGGLE }));
 
-      // GNPS key X merges rows 1 and 3; row 2 (key Y) stays.
-      expect(screen.getByText("1, 3")).toBeInTheDocument();
-      expect(screen.queryByText("1, 2")).toBeNull();
+      // GNPS key X merges rows 1, 2 and 4; row 3 (key Y) stays.
+      expect(screen.getByText("1, 2, 4")).toBeInTheDocument();
+      expect(screen.queryByText("1, 2, 3")).toBeNull(); // not the MZmine merge
     });
 
-    it("is mutually exclusive: choosing GNPS turns MZmine off", () => {
+    it("keeps the toggles independent — both can be on at once", () => {
       renderView(BOTH_GROUPABLE);
       openDialog();
 
@@ -210,15 +216,24 @@ describe("SheetTableView", () => {
       const gnps = screen.getByRole("checkbox", { name: GNPS_TOGGLE });
 
       fireEvent.click(mzmine);
-      expect(mzmine).toBeChecked();
-      expect(screen.getByText("1, 2")).toBeInTheDocument(); // MZmine key A merge
-
       fireEvent.click(gnps);
+
+      // Selecting one no longer clears the other.
+      expect(mzmine).toBeChecked();
       expect(gnps).toBeChecked();
-      expect(mzmine).not.toBeChecked();
-      // Now grouped by GNPS, not MZmine.
-      expect(screen.getByText("1, 3")).toBeInTheDocument();
-      expect(screen.queryByText("1, 2")).toBeNull();
+    });
+
+    it("combines on all four key columns when both toggles are on", () => {
+      renderView(BOTH_GROUPABLE);
+      openDialog();
+      fireEvent.click(screen.getByRole("checkbox", { name: MZMINE_TOGGLE }));
+      fireEvent.click(screen.getByRole("checkbox", { name: GNPS_TOGGLE }));
+
+      // Only rows 1 & 2 (identical on all four keys) merge; 3 and 4 stay apart.
+      expect(screen.getByText("1, 2")).toBeInTheDocument();
+      expect(screen.queryByText("1, 2, 3")).toBeNull(); // not the MZmine-only merge
+      expect(screen.queryByText("1, 2, 4")).toBeNull(); // not the GNPS-only merge
+      expect(dataRows()).toHaveLength(3);
     });
 
     it("describes each grouping in terms of its own source columns", () => {

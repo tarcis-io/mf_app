@@ -26,7 +26,7 @@ interface Grouping {
 /**
  * The card-level groupings, in display order. Each applies only when its columns
  * are present, so adding a variant here is all it takes to offer it. They are
- * mutually exclusive (a sheet is grouped by at most one at a time).
+ * independent toggles: selecting several combines them (see `@/lib/group-features`).
  */
 const GROUPINGS: Grouping[] = [
   {
@@ -83,8 +83,10 @@ export default function SheetTableView({
     () => GROUPINGS.filter((g) => canGroupFeatures(header, g.spec)),
     [header],
   );
-  // Which grouping is active (by id), or null. At most one at a time.
-  const [groupingId, setGroupingId] = useState<string | null>(null);
+  // Which groupings are active (by id). Independent toggles: selecting both the
+  // MZmine and GNPS groupings combines them (a row must match all four key
+  // columns; the representative uses the bigger of the two scores).
+  const [activeIds, setActiveIds] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
 
   // Clear the card filters when a fresh dataset arrives. The page re-fetches
@@ -95,18 +97,28 @@ export default function SheetTableView({
   const [renderedRows, setRenderedRows] = useState(rows);
   if (rows !== renderedRows) {
     setRenderedRows(rows);
-    setGroupingId(null);
+    setActiveIds([]);
     setFilterOpen(false);
   }
 
   const hasCardFilters = available.length > 0;
-  // Resolve against the available set, so a stale id can never apply.
-  const activeGrouping = available.find((g) => g.id === groupingId) ?? null;
+  // True when at least one *available* grouping is on (a stale id never counts).
+  const groupActive = available.some((g) => activeIds.includes(g.id));
 
   const display = useMemo(() => {
-    if (activeGrouping) return groupFeatures(header, rows, activeGrouping.spec);
-    return { rows, conflicts: undefined as boolean[][] | undefined };
-  }, [activeGrouping, header, rows]);
+    const specs = available
+      .filter((g) => activeIds.includes(g.id))
+      .map((g) => g.spec);
+    if (specs.length === 0) {
+      return { rows, conflicts: undefined as boolean[][] | undefined };
+    }
+    return groupFeatures(header, rows, specs);
+  }, [available, activeIds, header, rows]);
+
+  const toggleGrouping = (id: string, on: boolean) =>
+    setActiveIds((prev) =>
+      on ? [...prev.filter((x) => x !== id), id] : prev.filter((x) => x !== id),
+    );
 
   return (
     <Card
@@ -115,7 +127,7 @@ export default function SheetTableView({
       icon={icon}
       actions={
         <CardFilterButton
-          active={activeGrouping !== null}
+          active={groupActive}
           disabled={!hasCardFilters}
           onClick={() => setFilterOpen(true)}
         />
@@ -138,9 +150,9 @@ export default function SheetTableView({
           {filterOpen ? (
             <CardFilterBody
               groupings={available}
-              activeId={groupingId}
-              onChange={setGroupingId}
-              onClear={() => setGroupingId(null)}
+              activeIds={activeIds}
+              onToggle={toggleGrouping}
+              onClear={() => setActiveIds([])}
               onDone={() => setFilterOpen(false)}
             />
           ) : null}
@@ -200,19 +212,19 @@ function CardFilterButton({
 
 /**
  * The card-level filter dialog body: one checkbox per available grouping. The
- * groupings are mutually exclusive — checking one switches to it (and unchecks
- * any other), so a sheet is grouped by at most one at a time.
+ * toggles are independent — selecting both the MZmine and GNPS groupings
+ * combines them (a row must then match all four key columns).
  */
 function CardFilterBody({
   groupings,
-  activeId,
-  onChange,
+  activeIds,
+  onToggle,
   onClear,
   onDone,
 }: {
   groupings: Grouping[];
-  activeId: string | null;
-  onChange: (id: string | null) => void;
+  activeIds: string[];
+  onToggle: (id: string, checked: boolean) => void;
   onClear: () => void;
   onDone: () => void;
 }) {
@@ -224,14 +236,14 @@ function CardFilterBody({
             key={grouping.id}
             label={grouping.label}
             source={grouping.source}
-            checked={activeId === grouping.id}
-            onChange={(on) => onChange(on ? grouping.id : null)}
+            checked={activeIds.includes(grouping.id)}
+            onChange={(on) => onToggle(grouping.id, on)}
           />
         ))}
       </div>
 
       <DialogFooter>
-        <SecondaryButton onClick={onClear} disabled={activeId === null}>
+        <SecondaryButton onClick={onClear} disabled={activeIds.length === 0}>
           Clear
         </SecondaryButton>
         <PrimaryButton type="button" onClick={onDone}>
