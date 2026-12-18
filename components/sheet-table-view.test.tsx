@@ -24,8 +24,11 @@ function dataRows() {
     .filter((r) => within(r).queryAllByRole("cell").length > 0);
 }
 
-/** A sheet that supports grouping (has the three required columns). */
-const GROUPABLE = {
+const MZMINE_TOGGLE = /group the feature ids - mzmine/i;
+const GNPS_TOGGLE = /group the feature ids - gnps/i;
+
+/** A sheet groupable by the MZmine columns only. */
+const MZMINE_GROUPABLE = {
   header: ["Feature ID", "Compound MZmine", "SMILES MZmine", "Score MZmine", "Adduct"],
   rows: [
     ["234", "caffeine", "C8H10", "0.5", "M+H"],
@@ -35,87 +38,104 @@ const GROUPABLE = {
   ],
 };
 
-/** Open the card-level filter dialog and toggle "Group the Feature IDs" on. */
-function enableGrouping() {
+/** A sheet with both MZmine and GNPS annotation columns, where the two groupings differ. */
+const BOTH_GROUPABLE = {
+  header: [
+    "Feature ID",
+    "Compound MZmine",
+    "SMILES MZmine",
+    "Compound GNPS",
+    "SMILES GNPS",
+  ],
+  rows: [
+    ["1", "mzA", "smA", "gX", "sgX"], // MZmine key A ; GNPS key X
+    ["2", "mzA", "smA", "gY", "sgY"], // MZmine key A ; GNPS key Y
+    ["3", "mzB", "smB", "gX", "sgX"], // MZmine key B ; GNPS key X
+  ],
+};
+
+/** Open the card-level filter dialog. */
+function openDialog() {
   fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: /group the feature ids/i }),
-  );
+}
+
+/** Open the dialog, turn on the MZmine grouping, and close. */
+function enableMzmineGrouping() {
+  openDialog();
+  fireEvent.click(screen.getByRole("checkbox", { name: MZMINE_TOGGLE }));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
 }
 
 describe("SheetTableView", () => {
   it("shows an enabled card filter button when the sheet can be grouped", () => {
-    renderView(GROUPABLE);
+    renderView(MZMINE_GROUPABLE);
     expect(screen.getByRole("button", { name: "Filters" })).toBeEnabled();
   });
 
   it("still shows the card filter button when no card filter applies, but disabled", () => {
-    renderView({
-      header: ["sample", "intensity"],
-      rows: [["S1", "1200"]],
-    });
+    renderView({ header: ["sample", "intensity"], rows: [["S1", "1200"]] });
 
     const button = screen.getByRole("button", { name: "Filters" });
     expect(button).toBeInTheDocument();
     expect(button).toBeDisabled();
     // Disabled → can't open the dialog (no grouping toggle reachable).
     fireEvent.click(button);
-    expect(
-      screen.queryByRole("checkbox", { name: /group the feature ids/i }),
-    ).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: MZMINE_TOGGLE })).toBeNull();
   });
 
   it("disables the button when a sheet has data but lacks the grouping columns", () => {
-    // Has a table (so SheetTableView renders) but no Feature ID column → disabled.
     renderView({
-      header: ["Compound MZmine", "SMILES MZmine"],
+      header: ["Compound MZmine", "SMILES MZmine"], // no Feature ID
       rows: [["caffeine", "C8H10"]],
     });
     expect(screen.getByRole("button", { name: "Filters" })).toBeDisabled();
   });
 
-  it("renders the table ungrouped until the filter is turned on", () => {
-    renderView(GROUPABLE);
+  it("renames the MZmine toggle and only offers the groupings the sheet supports", () => {
+    renderView(MZMINE_GROUPABLE);
+    openDialog();
+
+    expect(screen.getByRole("checkbox", { name: MZMINE_TOGGLE })).toBeInTheDocument();
+    // No GNPS columns → the GNPS grouping isn't offered.
+    expect(screen.queryByRole("checkbox", { name: GNPS_TOGGLE })).toBeNull();
+  });
+
+  it("renders the table ungrouped until a grouping is turned on", () => {
+    renderView(MZMINE_GROUPABLE);
     expect(dataRows()).toHaveLength(4);
-    // The combined-id cell only appears once grouping is on.
     expect(screen.queryByText("123, 234, 345")).toBeNull();
   });
 
-  it("groups rows that share Compound + SMILES when the filter is enabled", () => {
-    renderView(GROUPABLE);
+  it("groups by MZmine columns when that grouping is enabled", () => {
+    renderView(MZMINE_GROUPABLE);
 
-    enableGrouping();
+    enableMzmineGrouping();
 
-    // Three caffeine rows collapse into one; glucose stays → 2 rows.
     expect(dataRows()).toHaveLength(2);
     expect(screen.getByText("123, 234, 345")).toBeInTheDocument();
   });
 
   it("flags conflicting merged cells (red) and leaves agreed cells unflagged", () => {
-    renderView(GROUPABLE);
+    renderView(MZMINE_GROUPABLE);
 
-    enableGrouping();
+    enableMzmineGrouping();
 
-    // Representative is the max-score row (0.9); Score and Adduct disagree, so
-    // those merged cells carry the conflict marker; the shared Compound does not.
     const conflictNote = "Grouped rows had different values here";
     expect(screen.getByText("0.9")).toHaveAttribute("title", conflictNote);
     expect(screen.getByText("M+H")).toHaveAttribute("title", conflictNote);
     expect(screen.getByText("caffeine")).not.toHaveAttribute("title");
   });
 
-  it("marks the filter button active while grouping is on and clears it", () => {
-    renderView(GROUPABLE);
+  it("marks the filter button active while a grouping is on and clears it", () => {
+    renderView(MZMINE_GROUPABLE);
 
     const button = screen.getByRole("button", { name: "Filters" });
     expect(button).toHaveAttribute("aria-pressed", "false");
 
-    enableGrouping();
+    enableMzmineGrouping();
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(dataRows()).toHaveLength(2);
 
-    // Reopen and Clear.
     fireEvent.click(button);
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
@@ -123,12 +143,54 @@ describe("SheetTableView", () => {
     expect(dataRows()).toHaveLength(4);
   });
 
-  it("labels the grouping toggle 'Group the Feature IDs'", () => {
-    renderView(GROUPABLE);
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  describe("with both MZmine and GNPS groupings available", () => {
+    it("offers both toggles", () => {
+      renderView(BOTH_GROUPABLE);
+      openDialog();
 
-    expect(
-      screen.getByRole("checkbox", { name: /group the feature ids/i }),
-    ).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: MZMINE_TOGGLE })).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: GNPS_TOGGLE })).toBeInTheDocument();
+    });
+
+    it("groups by the GNPS columns when the GNPS toggle is chosen", () => {
+      renderView(BOTH_GROUPABLE);
+      openDialog();
+      fireEvent.click(screen.getByRole("checkbox", { name: GNPS_TOGGLE }));
+
+      // GNPS key X merges rows 1 and 3; row 2 (key Y) stays.
+      expect(screen.getByText("1, 3")).toBeInTheDocument();
+      expect(screen.queryByText("1, 2")).toBeNull();
+    });
+
+    it("is mutually exclusive: choosing GNPS turns MZmine off", () => {
+      renderView(BOTH_GROUPABLE);
+      openDialog();
+
+      const mzmine = screen.getByRole("checkbox", { name: MZMINE_TOGGLE });
+      const gnps = screen.getByRole("checkbox", { name: GNPS_TOGGLE });
+
+      fireEvent.click(mzmine);
+      expect(mzmine).toBeChecked();
+      expect(screen.getByText("1, 2")).toBeInTheDocument(); // MZmine key A merge
+
+      fireEvent.click(gnps);
+      expect(gnps).toBeChecked();
+      expect(mzmine).not.toBeChecked();
+      // Now grouped by GNPS, not MZmine.
+      expect(screen.getByText("1, 3")).toBeInTheDocument();
+      expect(screen.queryByText("1, 2")).toBeNull();
+    });
+
+    it("describes each grouping in terms of its own source columns", () => {
+      renderView(BOTH_GROUPABLE);
+      openDialog();
+
+      expect(
+        screen.getByText(/Compound MZmine and SMILES MZmine/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Compound GNPS and SMILES GNPS/i),
+      ).toBeInTheDocument();
+    });
   });
 });

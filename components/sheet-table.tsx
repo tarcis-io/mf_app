@@ -54,7 +54,7 @@ interface SheetTableProps {
   rows: string[][];
   /**
    * Optional grid parallel to `rows`: `conflicts[r][c]` true renders that cell in
-   * the danger color. Used by the "Group the Feature IDs" card filter to flag a
+   * the danger color. Used by the "Group the Feature IDs" card filters to flag a
    * merged cell whose source rows disagreed. Omitted when nothing is grouped.
    */
   conflicts?: boolean[][];

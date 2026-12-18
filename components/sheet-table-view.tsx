@@ -6,7 +6,42 @@ import Card from "@/components/card";
 import Dialog from "@/components/dialog";
 import { DialogFooter, PrimaryButton, SecondaryButton } from "@/components/dialog-parts";
 import SheetTable from "@/components/sheet-table";
-import { canGroupFeatures, groupFeatures } from "@/lib/group-features";
+import {
+  canGroupFeatures,
+  groupFeatures,
+  GNPS_GROUP,
+  MZMINE_GROUP,
+  type GroupSpec,
+} from "@/lib/group-features";
+
+/** One selectable grouping: its id, checkbox label, the word used in its description, and column spec. */
+interface Grouping {
+  id: string;
+  label: string;
+  /** The annotation source named in the description (e.g. "MZmine", "GNPS"). */
+  source: string;
+  spec: GroupSpec;
+}
+
+/**
+ * The card-level groupings, in display order. Each applies only when its columns
+ * are present, so adding a variant here is all it takes to offer it. They are
+ * mutually exclusive (a sheet is grouped by at most one at a time).
+ */
+const GROUPINGS: Grouping[] = [
+  {
+    id: "mzmine",
+    label: "Group the Feature IDs - MZmine",
+    source: "MZmine",
+    spec: MZMINE_GROUP,
+  },
+  {
+    id: "gnps",
+    label: "Group the Feature IDs - GNPS",
+    source: "GNPS",
+    spec: GNPS_GROUP,
+  },
+];
 
 interface SheetTableViewProps {
   /** Card heading id (the `<section>` is labelled by it). */
@@ -29,12 +64,11 @@ interface SheetTableViewProps {
  * and feeds the resulting rows to {@link SheetTable}, which owns the per-column
  * filters in the body.
  *
- * Today the one card-level filter is "Group the Feature IDs", offered only when
- * the sheet has the columns it needs (so in practice only on Annotations; see
- * `@/lib/group-features`). The filter button is always shown for a consistent
- * header, but is disabled when no card filter applies (e.g. Abundances, or
- * Annotations without the grouping columns); another sheet can gain its own
- * later by adding to the set of card filters.
+ * The card filters are the "Group the Feature IDs" groupings ({@link GROUPINGS}),
+ * each offered only when its columns are present (so in practice only on
+ * Annotations; see `@/lib/group-features`). The filter button is always shown for
+ * a consistent header, but is disabled when none applies (e.g. Abundances, or
+ * Annotations without the grouping columns).
  */
 export default function SheetTableView({
   id,
@@ -44,19 +78,23 @@ export default function SheetTableView({
   rows,
   noRowsText,
 }: SheetTableViewProps) {
-  const canGroup = canGroupFeatures(header);
-  const [grouped, setGrouped] = useState(false);
+  // The groupings whose columns this sheet actually has.
+  const available = useMemo(
+    () => GROUPINGS.filter((g) => canGroupFeatures(header, g.spec)),
+    [header],
+  );
+  // Which grouping is active (by id), or null. At most one at a time.
+  const [groupingId, setGroupingId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
 
-  // Only grouping exists today; `hasCardFilters` is what gates the header button,
-  // so adding another available filter here lights it up without further wiring.
-  const hasCardFilters = canGroup;
-  const groupActive = grouped && canGroup;
+  const hasCardFilters = available.length > 0;
+  // Resolve against the available set, so a stale id can never apply.
+  const activeGrouping = available.find((g) => g.id === groupingId) ?? null;
 
   const display = useMemo(() => {
-    if (groupActive) return groupFeatures(header, rows);
+    if (activeGrouping) return groupFeatures(header, rows, activeGrouping.spec);
     return { rows, conflicts: undefined as boolean[][] | undefined };
-  }, [groupActive, header, rows]);
+  }, [activeGrouping, header, rows]);
 
   return (
     <Card
@@ -65,7 +103,7 @@ export default function SheetTableView({
       icon={icon}
       actions={
         <CardFilterButton
-          active={groupActive}
+          active={activeGrouping !== null}
           disabled={!hasCardFilters}
           onClick={() => setFilterOpen(true)}
         />
@@ -86,10 +124,10 @@ export default function SheetTableView({
         >
           {filterOpen ? (
             <CardFilterBody
-              canGroup={canGroup}
-              grouped={grouped}
-              onToggleGroup={setGrouped}
-              onClear={() => setGrouped(false)}
+              groupings={available}
+              activeId={groupingId}
+              onChange={setGroupingId}
+              onClear={() => setGroupingId(null)}
               onDone={() => setFilterOpen(false)}
             />
           ) : null}
@@ -147,53 +185,40 @@ function CardFilterButton({
   );
 }
 
-/** The card-level filter dialog body. One toggle today: "Group the Feature IDs". */
+/**
+ * The card-level filter dialog body: one checkbox per available grouping. The
+ * groupings are mutually exclusive — checking one switches to it (and unchecks
+ * any other), so a sheet is grouped by at most one at a time.
+ */
 function CardFilterBody({
-  canGroup,
-  grouped,
-  onToggleGroup,
+  groupings,
+  activeId,
+  onChange,
   onClear,
   onDone,
 }: {
-  canGroup: boolean;
-  grouped: boolean;
-  onToggleGroup: (next: boolean) => void;
+  groupings: Grouping[];
+  activeId: string | null;
+  onChange: (id: string | null) => void;
   onClear: () => void;
   onDone: () => void;
 }) {
-  const checkboxId = useId();
-  const hintId = useId();
   return (
     <>
       <div className="flex flex-col gap-5 px-6 py-5">
-        <div className="flex items-start gap-3">
-          <input
-            id={checkboxId}
-            type="checkbox"
-            checked={grouped && canGroup}
-            disabled={!canGroup}
-            aria-describedby={hintId}
-            onChange={(event) => onToggleGroup(event.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed"
+        {groupings.map((grouping) => (
+          <GroupingToggle
+            key={grouping.id}
+            label={grouping.label}
+            source={grouping.source}
+            checked={activeId === grouping.id}
+            onChange={(on) => onChange(on ? grouping.id : null)}
           />
-          <div className="flex flex-col">
-            <label
-              htmlFor={checkboxId}
-              className="cursor-pointer text-sm font-medium text-foreground"
-            >
-              Group the Feature IDs
-            </label>
-            <span id={hintId} className="text-xs text-foreground/50">
-              Merge rows that share the same Compound MZmine and SMILES MZmine
-              into one, combining their Feature IDs. Columns whose merged rows
-              disagree are shown in red.
-            </span>
-          </div>
-        </div>
+        ))}
       </div>
 
       <DialogFooter>
-        <SecondaryButton onClick={onClear} disabled={!(grouped && canGroup)}>
+        <SecondaryButton onClick={onClear} disabled={activeId === null}>
           Clear
         </SecondaryButton>
         <PrimaryButton type="button" onClick={onDone}>
@@ -201,5 +226,46 @@ function CardFilterBody({
         </PrimaryButton>
       </DialogFooter>
     </>
+  );
+}
+
+/** One grouping checkbox with its source-specific description. */
+function GroupingToggle({
+  label,
+  source,
+  checked,
+  onChange,
+}: {
+  label: string;
+  source: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const checkboxId = useId();
+  const hintId = useId();
+  return (
+    <div className="flex items-start gap-3">
+      <input
+        id={checkboxId}
+        type="checkbox"
+        checked={checked}
+        aria-describedby={hintId}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-primary"
+      />
+      <div className="flex flex-col">
+        <label
+          htmlFor={checkboxId}
+          className="cursor-pointer text-sm font-medium text-foreground"
+        >
+          {label}
+        </label>
+        <span id={hintId} className="text-xs text-foreground/50">
+          Merge rows that share the same Compound {source} and SMILES {source}
+          into one, combining their Feature IDs. Columns whose merged rows
+          disagree are shown in red.
+        </span>
+      </div>
+    </div>
   );
 }

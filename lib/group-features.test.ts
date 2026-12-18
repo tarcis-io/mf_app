@@ -1,28 +1,49 @@
 import { describe, expect, it } from "vitest";
 
-import { canGroupFeatures, groupFeatures } from "./group-features";
+import {
+  canGroupFeatures,
+  GNPS_GROUP,
+  groupFeatures,
+  MZMINE_GROUP,
+} from "./group-features";
 
 describe("canGroupFeatures", () => {
-  it("is true when Feature ID, Compound MZmine, and SMILES MZmine are all present", () => {
+  it("is true when the spec's Feature ID, Compound, and SMILES columns are present", () => {
     expect(
-      canGroupFeatures(["Feature ID", "Compound MZmine", "SMILES MZmine"]),
+      canGroupFeatures(
+        ["Feature ID", "Compound MZmine", "SMILES MZmine"],
+        MZMINE_GROUP,
+      ),
     ).toBe(true);
   });
 
   it("matches the required columns case- and whitespace-insensitively", () => {
     expect(
-      canGroupFeatures(["  feature id ", "COMPOUND MZmine", "smiles mzmine", "Score MZmine"]),
+      canGroupFeatures(
+        ["  feature id ", "COMPOUND MZmine", "smiles mzmine", "Score MZmine"],
+        MZMINE_GROUP,
+      ),
     ).toBe(true);
   });
 
   it("is false when any required column is missing", () => {
-    expect(canGroupFeatures(["Feature ID", "Compound MZmine"])).toBe(false);
-    expect(canGroupFeatures(["Compound MZmine", "SMILES MZmine"])).toBe(false);
-    expect(canGroupFeatures(["sample", "intensity"])).toBe(false);
+    expect(canGroupFeatures(["Feature ID", "Compound MZmine"], MZMINE_GROUP)).toBe(false);
+    expect(canGroupFeatures(["Compound MZmine", "SMILES MZmine"], MZMINE_GROUP)).toBe(false);
+    expect(canGroupFeatures(["sample", "intensity"], MZMINE_GROUP)).toBe(false);
+  });
+
+  it("keys off the spec: MZmine columns don't satisfy the GNPS variant and vice versa", () => {
+    const mzmineOnly = ["Feature ID", "Compound MZmine", "SMILES MZmine"];
+    expect(canGroupFeatures(mzmineOnly, MZMINE_GROUP)).toBe(true);
+    expect(canGroupFeatures(mzmineOnly, GNPS_GROUP)).toBe(false);
+
+    const gnpsOnly = ["Feature ID", "Compound GNPS", "SMILES GNPS"];
+    expect(canGroupFeatures(gnpsOnly, GNPS_GROUP)).toBe(true);
+    expect(canGroupFeatures(gnpsOnly, MZMINE_GROUP)).toBe(false);
   });
 });
 
-describe("groupFeatures", () => {
+describe("groupFeatures (MZmine spec)", () => {
   it("returns rows unchanged (no conflicts) when the required columns are absent", () => {
     const header = ["sample", "intensity"];
     const rows = [
@@ -30,7 +51,7 @@ describe("groupFeatures", () => {
       ["S2", "980"],
     ];
 
-    const result = groupFeatures(header, rows);
+    const result = groupFeatures(header, rows, MZMINE_GROUP);
 
     expect(result.rows).toEqual(rows);
     expect(result.conflicts).toEqual([
@@ -48,7 +69,7 @@ describe("groupFeatures", () => {
       ["999", "glucose", "C6H12O6", "0.8", "M-H"],
     ];
 
-    const { rows: out, conflicts } = groupFeatures(header, rows);
+    const { rows: out, conflicts } = groupFeatures(header, rows, MZMINE_GROUP);
 
     // The three caffeine rows collapse (first-appearance order), glucose stays.
     expect(out).toHaveLength(2);
@@ -76,10 +97,9 @@ describe("groupFeatures", () => {
       ["2", "c", "s", "M+H", "0.2"],
     ];
 
-    const { rows: out, conflicts } = groupFeatures(header, rows);
+    const { rows: out, conflicts } = groupFeatures(header, rows, MZMINE_GROUP);
 
     expect(out[0]).toEqual(["1, 2", "c", "s", "M+H", "0.2"]); // Adduct agrees; Score max = 0.2
-    // Adduct not flagged (same for both); Score flagged (0.1 vs 0.2).
     expect(conflicts[0]).toEqual([false, false, false, false, true]);
   });
 
@@ -90,9 +110,8 @@ describe("groupFeatures", () => {
       ["2", "caffeine", "C8H10"],
     ];
 
-    const { rows: out, conflicts } = groupFeatures(header, rows);
+    const { rows: out, conflicts } = groupFeatures(header, rows, MZMINE_GROUP);
 
-    // Distinct Compound casing → two separate rows, each unchanged.
     expect(out).toEqual([
       ["1", "Caffeine", "C8H10"],
       ["2", "caffeine", "C8H10"],
@@ -103,16 +122,15 @@ describe("groupFeatures", () => {
     ]);
   });
 
-  it("uses the first (sorted) Feature ID as representative when there is no Score MZmine column", () => {
+  it("uses the first (sorted) Feature ID as representative when there is no Score column", () => {
     const header = ["Feature ID", "Compound MZmine", "SMILES MZmine", "Adduct"];
     const rows = [
       ["234", "x", "s", "A"],
       ["123", "x", "s", "B"],
     ];
 
-    const { rows: out, conflicts } = groupFeatures(header, rows);
+    const { rows: out, conflicts } = groupFeatures(header, rows, MZMINE_GROUP);
 
-    // No Score MZmine → representative is the first sorted id (123 → "B").
     expect(out[0]).toEqual(["123, 234", "x", "s", "B"]);
     expect(conflicts[0]).toEqual([false, false, false, true]);
   });
@@ -125,7 +143,7 @@ describe("groupFeatures", () => {
       ["1", "c", "s"],
     ];
 
-    expect(groupFeatures(header, rows).rows[0]![0]).toBe("1, 2, 10");
+    expect(groupFeatures(header, rows, MZMINE_GROUP).rows[0]![0]).toBe("1, 2, 10");
   });
 
   it("de-duplicates repeated Feature IDs within a group", () => {
@@ -136,7 +154,7 @@ describe("groupFeatures", () => {
       ["6", "c", "s"],
     ];
 
-    expect(groupFeatures(header, rows).rows[0]![0]).toBe("5, 6");
+    expect(groupFeatures(header, rows, MZMINE_GROUP).rows[0]![0]).toBe("5, 6");
   });
 
   it("treats non-numeric scores as lowest when choosing the representative", () => {
@@ -146,7 +164,41 @@ describe("groupFeatures", () => {
       ["2", "c", "s", "0.3", "from-2"],
     ];
 
-    // Row 2 has a real score; row 1's "n/a" ranks lowest, so row 2 represents.
-    expect(groupFeatures(header, rows).rows[0]![4]).toBe("from-2");
+    expect(groupFeatures(header, rows, MZMINE_GROUP).rows[0]![4]).toBe("from-2");
+  });
+});
+
+describe("groupFeatures (GNPS spec)", () => {
+  it("groups by the GNPS columns and uses Score GNPS for the representative", () => {
+    const header = ["Feature ID", "Compound GNPS", "SMILES GNPS", "Score GNPS", "Adduct"];
+    const rows = [
+      ["234", "caffeine", "C8H10", "0.5", "M+H"],
+      ["123", "caffeine", "C8H10", "0.9", "M+Na"],
+      ["999", "glucose", "C6H12O6", "0.8", "M-H"],
+    ];
+
+    const { rows: out, conflicts } = groupFeatures(header, rows, GNPS_GROUP);
+
+    expect(out).toHaveLength(2);
+    expect(out[0]![0]).toBe("123, 234");
+    // Representative is the max Score GNPS row (123 → 0.9); its Adduct wins.
+    expect(out[0]![4]).toBe("M+Na");
+    // Adduct and Score disagree across the merged rows → flagged.
+    expect(conflicts[0]).toEqual([false, false, false, true, true]);
+  });
+
+  it("ignores the MZmine columns entirely (only the GNPS key groups)", () => {
+    // Same Compound GNPS/SMILES GNPS but different Compound MZmine → still merge,
+    // because the GNPS variant keys only off the GNPS columns.
+    const header = ["Feature ID", "Compound MZmine", "Compound GNPS", "SMILES GNPS"];
+    const rows = [
+      ["1", "mz-a", "gnps-x", "S"],
+      ["2", "mz-b", "gnps-x", "S"],
+    ];
+
+    const { rows: out } = groupFeatures(header, rows, GNPS_GROUP);
+
+    expect(out).toHaveLength(1);
+    expect(out[0]![0]).toBe("1, 2");
   });
 });
