@@ -42,7 +42,6 @@ function matchesFilter(cell: string | undefined, filter: ColumnFilter): boolean 
   const value = cell ?? "";
   if (filter.nonEmpty && !hasValue(value)) return false;
   const needle = filter.contains.trim().toLowerCase();
-  // Case-insensitive substring: cell "HELLO" contains needle "el".
   if (needle !== "" && !value.toLowerCase().includes(needle)) return false;
   return true;
 }
@@ -83,14 +82,13 @@ export default function SheetTable({
   totalRows,
   noRowsText,
 }: SheetTableProps) {
-  // Per-column filters, keyed by column index; a column is absent until it has
-  // an active filter (so `Object.keys(filters)` is exactly the filtered columns).
+  // Per-column filters, keyed by column index (see setColumnFilter for when an
+  // entry is kept; isActive decides whether it actually filters).
   const [filters, setFilters] = useState<Record<number, ColumnFilter>>({});
   // The column whose filter dialog is open, or null when none is.
   const [openColumn, setOpenColumn] = useState<number | null>(null);
 
-  // The headline total: the sheet's original rows, so grouping (which shrinks
-  // `rows`) reads as a filter in the footer. Column filters shrink it further.
+  // Count against the original total (see `totalRows`), so grouping reads as a filter.
   const total = totalRows ?? rows.length;
 
   // A column's button lights up only when its stored filter actually constrains

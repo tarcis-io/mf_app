@@ -72,6 +72,15 @@ function enableMzmineGrouping() {
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
 }
 
+/** Open a column's per-column filter, type into its "Contains text" field, and close. */
+function columnContains(columnName: string, text: string) {
+  fireEvent.click(screen.getByRole("button", { name: `Filter ${columnName}` }));
+  fireEvent.change(screen.getByRole("textbox", { name: /contains text/i }), {
+    target: { value: text },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+}
+
 describe("SheetTableView", () => {
   it("shows an enabled card filter button when the sheet can be grouped", () => {
     renderView(MZMINE_GROUPABLE);
@@ -189,6 +198,56 @@ describe("SheetTableView", () => {
     expect(dataRows()).toHaveLength(4);
   });
 
+  it("applies per-column filters on top of grouping, counting against the original total", () => {
+    renderView(MZMINE_GROUPABLE);
+
+    enableMzmineGrouping();
+    expect(screen.getByText("2 of 4 rows")).toBeInTheDocument();
+
+    // Narrow the grouped table further by a per-column filter.
+    columnContains("Compound MZmine", "caffeine");
+
+    // Only the caffeine group survives; the count is still against the 4 sources.
+    expect(screen.getByText("1 of 4 rows")).toBeInTheDocument();
+  });
+
+  it("keeps per-column filters when a grouping is toggled (only a data reload clears them)", () => {
+    renderView(MZMINE_GROUPABLE);
+
+    columnContains("Compound MZmine", "caffeine");
+    expect(dataRows()).toHaveLength(3); // the three caffeine rows; glucose filtered out
+
+    enableMzmineGrouping();
+
+    // The column filter is preserved across the toggle: the caffeine rows are now
+    // one group and glucose is still filtered out.
+    expect(dataRows()).toHaveLength(1);
+    expect(screen.getByText("123, 234, 345")).toBeInTheDocument();
+  });
+
+  it("resets per-column filters when fresh data arrives (navigating back re-fetches)", () => {
+    const view = (rows: string[][]) => (
+      <SheetTableView
+        id="sheet"
+        title="Annotations"
+        icon={<svg aria-hidden="true" />}
+        header={MZMINE_GROUPABLE.header}
+        rows={rows}
+        noRowsText="No rows."
+      />
+    );
+    const { rerender } = render(view(MZMINE_GROUPABLE.rows));
+
+    columnContains("Compound MZmine", "glucose");
+    expect(dataRows()).toHaveLength(1);
+
+    // A new rows array (fresh reference) stands in for the page re-fetching on
+    // return; the per-column filter should clear, like the card filters do.
+    rerender(view(MZMINE_GROUPABLE.rows.map((row) => [...row])));
+
+    expect(dataRows()).toHaveLength(4);
+  });
+
   describe("with both MZmine and GNPS groupings available", () => {
     it("offers both toggles", () => {
       renderView(BOTH_GROUPABLE);
@@ -246,6 +305,38 @@ describe("SheetTableView", () => {
       expect(
         screen.getByText(/Compound GNPS and SMILES GNPS/i),
       ).toBeInTheDocument();
+    });
+
+    it("clears every active grouping when fresh data arrives", () => {
+      const view = (rows: string[][]) => (
+        <SheetTableView
+          id="sheet"
+          title="Annotations"
+          icon={<svg aria-hidden="true" />}
+          header={BOTH_GROUPABLE.header}
+          rows={rows}
+          noRowsText="No rows."
+        />
+      );
+      const { rerender } = render(view(BOTH_GROUPABLE.rows));
+
+      openDialog();
+      fireEvent.click(screen.getByRole("checkbox", { name: MZMINE_TOGGLE }));
+      fireEvent.click(screen.getByRole("checkbox", { name: GNPS_TOGGLE }));
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+
+      rerender(view(BOTH_GROUPABLE.rows.map((row) => [...row])));
+
+      const button = screen.getByRole("button", { name: "Filters" });
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      // Reopening shows both toggles cleared.
+      fireEvent.click(button);
+      expect(screen.getByRole("checkbox", { name: MZMINE_TOGGLE })).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: GNPS_TOGGLE })).not.toBeChecked();
     });
   });
 });

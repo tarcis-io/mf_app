@@ -89,16 +89,20 @@ export default function SheetTableView({
   const [activeIds, setActiveIds] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
 
-  // Clear the card filters when a fresh dataset arrives. The page re-fetches
-  // uncached on every visit, so navigating away and back hands down a new `rows`
-  // array — reset then, matching how the per-column filters start clean on
-  // revisit. In-page interaction keeps the same `rows` reference, so an active
-  // grouping is left untouched. (React's "adjust state during render" pattern.)
+  // Clear the filters when a fresh dataset arrives. The page re-fetches uncached
+  // on every visit, so navigating away and back hands down a new `rows` array;
+  // reset the card filters here and bump `dataVersion` to re-key (and so reset)
+  // the per-column filters that live inside SheetTable. In-page interaction —
+  // including toggling a grouping, which changes `display.rows` but not `rows` —
+  // keeps the same `rows` reference, so active filters are left untouched.
+  // (React's "adjust state during render" pattern.)
   const [renderedRows, setRenderedRows] = useState(rows);
+  const [dataVersion, setDataVersion] = useState(0);
   if (rows !== renderedRows) {
     setRenderedRows(rows);
     setActiveIds([]);
     setFilterOpen(false);
+    setDataVersion((v) => v + 1);
   }
 
   const hasCardFilters = available.length > 0;
@@ -134,6 +138,7 @@ export default function SheetTableView({
       }
     >
       <SheetTable
+        key={dataVersion}
         header={header}
         rows={display.rows}
         conflicts={display.conflicts}

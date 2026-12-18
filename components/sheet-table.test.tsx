@@ -203,6 +203,37 @@ describe("SheetTable", () => {
     expect(screen.getByText("keep")).not.toHaveAttribute("title");
   });
 
+  it("keeps conflict flags aligned with their rows after a column filter drops some", () => {
+    // Row 0 (which gets filtered out) is flagged in column 0; the surviving
+    // row 1 is flagged in column 1. If the conflict grid lost alignment with the
+    // filtered rows, the survivor would show column 0 flagged instead.
+    render(
+      <SheetTable
+        header={["Name", "Flag"]}
+        rows={[
+          ["drop", "keepA"],
+          ["keepB", "flag"],
+        ]}
+        conflicts={[
+          [true, false],
+          [false, true],
+        ]}
+        noRowsText="No rows."
+      />,
+    );
+
+    openColumnFilter("Name");
+    fireEvent.change(screen.getByRole("textbox", { name: /contains text/i }), {
+      target: { value: "keep" },
+    });
+
+    expect(dataRows()).toHaveLength(1);
+    const note = "Grouped rows had different values here";
+    // Survivor is row 1: its column-1 cell is flagged, column-0 is not.
+    expect(screen.getByText("flag")).toHaveAttribute("title", note);
+    expect(screen.getByText("keepB")).not.toHaveAttribute("title");
+  });
+
   describe("contains-text filter", () => {
     /** Type `text` into the open dialog's "Contains text" field. */
     function typeContains(text: string) {
