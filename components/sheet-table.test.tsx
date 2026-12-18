@@ -186,6 +186,23 @@ describe("SheetTable", () => {
     expect(screen.getByText("No score rows.")).toBeInTheDocument();
   });
 
+  it("marks cells flagged by the conflicts grid and leaves the rest unmarked", () => {
+    render(
+      <SheetTable
+        header={["A", "B"]}
+        rows={[["keep", "flag"]]}
+        conflicts={[[false, true]]}
+        noRowsText="No rows."
+      />,
+    );
+
+    expect(screen.getByText("flag")).toHaveAttribute(
+      "title",
+      "Grouped rows had different values here",
+    );
+    expect(screen.getByText("keep")).not.toHaveAttribute("title");
+  });
+
   describe("contains-text filter", () => {
     /** Type `text` into the open dialog's "Contains text" field. */
     function typeContains(text: string) {

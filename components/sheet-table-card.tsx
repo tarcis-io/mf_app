@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import Card from "@/components/card";
-import SheetTable from "@/components/sheet-table";
+import SheetTableView from "@/components/sheet-table-view";
 import { type ParsedSheet } from "@/lib/parse-xlsx";
 
 /**
@@ -34,9 +34,10 @@ interface SheetTableCardProps {
  * Shared presentation for a detail-page sheet card (Annotations, Abundances):
  * renders a worksheet of `massflowai.xlsx` as a table. Columns are whatever the
  * sheet's header row declares (in sheet order), so the card adapts to the real
- * schema without hardcoding it. The interactive table itself — scrolling, sticky
- * header, and per-column filtering — lives in the `SheetTable` client island; this
- * server component is the Card shell plus the error/empty states around it.
+ * schema without hardcoding it. The interactive table — scrolling, sticky
+ * header, per-column filters, and any card-level filters — lives in the
+ * `SheetTableView` client island; this server component renders only the error
+ * and empty states (which need no interactivity).
  *
  * Each feature card wraps this with its own title, icon, and copy — the layout
  * and the error/empty logic live here once so the two cards can't drift. A
@@ -58,15 +59,24 @@ export default function SheetTableCard({
   const rows = failed ? [] : result.rows;
   const hasTable = header.length > 0;
 
+  if (failed || !hasTable) {
+    return (
+      <Card id={id} title={title} icon={icon}>
+        <p className="text-sm text-foreground/50">
+          {failed ? errorText : emptyText}
+        </p>
+      </Card>
+    );
+  }
+
   return (
-    <Card id={id} title={title} icon={icon}>
-      {failed ? (
-        <p className="text-sm text-foreground/50">{errorText}</p>
-      ) : !hasTable ? (
-        <p className="text-sm text-foreground/50">{emptyText}</p>
-      ) : (
-        <SheetTable header={header} rows={rows} noRowsText={noRowsText} />
-      )}
-    </Card>
+    <SheetTableView
+      id={id}
+      title={title}
+      icon={icon}
+      header={header}
+      rows={rows}
+      noRowsText={noRowsText}
+    />
   );
 }

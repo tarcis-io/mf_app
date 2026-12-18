@@ -52,6 +52,12 @@ interface SheetTableProps {
   header: string[];
   /** Data rows, each already normalized to `header.length` cells. */
   rows: string[][];
+  /**
+   * Optional grid parallel to `rows`: `conflicts[r][c]` true renders that cell in
+   * the danger color. Used by the "Group the Feature IDs" card filter to flag a
+   * merged cell whose source rows disagreed. Omitted when nothing is grouped.
+   */
+  conflicts?: boolean[][];
   /** Note shown when the sheet has columns but no data rows at all. */
   noRowsText: string;
 }
@@ -64,7 +70,12 @@ interface SheetTableProps {
  * shows only if it passes every column's filter). Each column offers two: keep
  * only non-empty cells, and a case-insensitive "contains text" match.
  */
-export default function SheetTable({ header, rows, noRowsText }: SheetTableProps) {
+export default function SheetTable({
+  header,
+  rows,
+  conflicts,
+  noRowsText,
+}: SheetTableProps) {
   // Per-column filters, keyed by column index; a column is absent until it has
   // an active filter (so `Object.keys(filters)` is exactly the filtered columns).
   const [filters, setFilters] = useState<Record<number, ColumnFilter>>({});
@@ -84,12 +95,17 @@ export default function SheetTable({ header, rows, noRowsText }: SheetTableProps
     const active = Object.entries(filters)
       .map(([col, f]) => [Number(col), f] as const)
       .filter(([, f]) => isActive(f));
-    if (active.length === 0) return rows;
     // AND across columns: a row survives only if it passes every active filter.
-    return rows.filter((row) =>
-      active.every(([col, f]) => matchesFilter(row[col], f)),
-    );
-  }, [rows, filters]);
+    // Carry each surviving row's conflict flags alongside its cells so they stay
+    // aligned after filtering.
+    const out: { cells: string[]; conflicts: boolean[] }[] = [];
+    rows.forEach((row, i) => {
+      if (active.every(([col, f]) => matchesFilter(row[col], f))) {
+        out.push({ cells: row, conflicts: conflicts?.[i] ?? [] });
+      }
+    });
+    return out;
+  }, [rows, conflicts, filters]);
 
   const setColumnFilter = (col: number, next: ColumnFilter) => {
     setFilters((prev) => {
@@ -139,14 +155,24 @@ export default function SheetTable({ header, rows, noRowsText }: SheetTableProps
                   key={r}
                   className="border-b border-foreground/[.06] last:border-0"
                 >
-                  {row.map((cell, c) => (
-                    <td
-                      key={c}
-                      className="whitespace-nowrap px-3 py-2 text-foreground/70"
-                    >
-                      {cell}
-                    </td>
-                  ))}
+                  {row.cells.map((cell, c) => {
+                    const conflict = row.conflicts[c] === true;
+                    return (
+                      <td
+                        key={c}
+                        className={`whitespace-nowrap px-3 py-2 ${
+                          conflict ? "text-danger-text" : "text-foreground/70"
+                        }`}
+                        title={
+                          conflict
+                            ? "Grouped rows had different values here"
+                            : undefined
+                        }
+                      >
+                        {cell}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
