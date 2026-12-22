@@ -8,6 +8,11 @@ import {
   PrimaryButton,
   SecondaryButton,
 } from "@/components/dialog-parts";
+import {
+  generateReport,
+  type ReportConfig,
+} from "@/components/generate-report-action";
+import { useDialogAction } from "@/components/use-dialog-action";
 
 /**
  * The "Generate report" dialog for the batch detail page. The user picks which
@@ -18,8 +23,12 @@ import {
  * followed by the sheet's columns (off by default) — so the two sections are
  * driven from one config list and rendered by one sub-component.
  *
- * Report generation isn't wired up yet: on submit it just logs the chosen
- * configuration. The real export can read that same shape later.
+ * Report generation isn't wired to the backend yet — {@link generateReport}
+ * just logs the chosen configuration — but the dialog already runs it through
+ * `useDialogAction`, so while it's in flight the button shows a loading label,
+ * the checkboxes disable, and the dialog is pinned open (no backdrop/Escape
+ * dismiss), exactly like the edit / delete dialogs and the "Download all"
+ * button. The real export slots in behind that same boundary.
  */
 
 /** One report section and the columns it can include (the sheet's header). */
@@ -116,8 +125,12 @@ function ReportForm({
   const canGenerate =
     selectedSections.length > 0 && selectedSections.every((s) => hasColumn(s.id));
 
+  // Pending pins the dialog open and disables the checkboxes + buttons while the
+  // report is being generated (shared with the edit/delete dialogs).
+  const { pending, run } = useDialogAction();
+
   const handleGenerate = () => {
-    const report = {
+    const config: ReportConfig = {
       batchId,
       sections: selectedSections.map((s) => ({
         section: s.id,
@@ -125,9 +138,10 @@ function ReportForm({
         columns: s.columns.filter((_, index) => state[s.id]!.columns[index]),
       })),
     };
-    // TODO: build and download the real report; for now just surface the config.
-    console.log("Generate report", report);
-    onClose();
+    run(async () => {
+      await generateReport(config);
+      onClose();
+    });
   };
 
   return (
@@ -144,6 +158,7 @@ function ReportForm({
                 label={section.label}
                 checked={s.selected}
                 onChange={(checked) => patch(section.id, { selected: checked })}
+                disabled={pending}
                 emphasized
               />
               {s.selected ? (
@@ -165,6 +180,7 @@ function ReportForm({
                     }
                     checked={s.filtered}
                     onChange={(checked) => patch(section.id, { filtered: checked })}
+                    disabled={pending}
                   />
                   <hr className="border-t border-foreground/[.08]" />
                   {section.columns.map((column, index) => (
@@ -173,6 +189,7 @@ function ReportForm({
                       label={column.trim() || `Column ${index + 1}`}
                       checked={s.columns[index] === true}
                       onChange={(checked) => setColumn(section.id, index, checked)}
+                      disabled={pending}
                     />
                   ))}
                 </div>
@@ -183,13 +200,15 @@ function ReportForm({
       </div>
 
       <DialogFooter>
-        <SecondaryButton onClick={onClose}>Cancel</SecondaryButton>
+        <SecondaryButton onClick={onClose} disabled={pending}>
+          Cancel
+        </SecondaryButton>
         <PrimaryButton
           type="button"
           onClick={handleGenerate}
-          disabled={!canGenerate}
+          disabled={!canGenerate || pending}
         >
-          Generate report
+          {pending ? "Generating…" : "Generate report"}
         </PrimaryButton>
       </DialogFooter>
     </>
@@ -207,33 +226,40 @@ function CheckboxRow({
   checked,
   onChange,
   emphasized = false,
+  disabled = false,
   description,
 }: {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   emphasized?: boolean;
+  disabled?: boolean;
   description?: ReactNode;
 }) {
   const id = useId();
   const hintId = useId();
   const described = description !== undefined;
   return (
-    <div className={`flex gap-3 ${described ? "items-start" : "items-center"}`}>
+    <div
+      className={`flex gap-3 ${described ? "items-start" : "items-center"} ${
+        disabled ? "opacity-60" : ""
+      }`}
+    >
       <input
         id={id}
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         aria-describedby={described ? hintId : undefined}
         onChange={(event) => onChange(event.target.checked)}
-        className={`h-4 w-4 shrink-0 cursor-pointer accent-primary ${
+        className={`h-4 w-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed ${
           described ? "mt-0.5" : ""
         }`}
       />
       <div className="flex flex-col">
         <label
           htmlFor={id}
-          className={`cursor-pointer text-sm ${
+          className={`text-sm ${disabled ? "cursor-not-allowed" : "cursor-pointer"} ${
             emphasized ? "font-medium text-foreground" : "text-foreground/80"
           }`}
         >

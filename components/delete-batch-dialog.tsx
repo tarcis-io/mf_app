@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useState } from "react";
 
 import { deleteBatchAction } from "@/app/batches/actions";
 import Dialog from "@/components/dialog";
@@ -11,6 +11,7 @@ import {
   SecondaryButton,
 } from "@/components/dialog-parts";
 import type { EditableBatch } from "@/components/edit-batch-dialog";
+import { useDialogAction } from "@/components/use-dialog-action";
 
 interface DeleteBatchDialogProps {
   /** The batch to delete, or `null` when the dialog is closed. */
@@ -65,11 +66,13 @@ function DeleteBatchBody({
   onCancel: () => void;
   onDone: () => void;
 }) {
-  const [isPending, startTransition] = useTransition();
+  // Pending pins the dialog open and disables both buttons while the delete is
+  // in flight (shared with the edit/report dialogs).
+  const { pending, run } = useDialogAction();
   const [error, setError] = useState<string | null>(null);
 
   const onConfirm = useCallback(() => {
-    startTransition(async () => {
+    run(async () => {
       const result = await deleteBatchAction(batch.id);
       if (result.ok) {
         onDone();
@@ -77,7 +80,7 @@ function DeleteBatchBody({
         setError(result.error);
       }
     });
-  }, [batch.id, onDone]);
+  }, [batch.id, onDone, run]);
 
   return (
     <>
@@ -93,11 +96,11 @@ function DeleteBatchBody({
       </div>
 
       <DialogFooter>
-        <SecondaryButton onClick={onCancel} disabled={isPending}>
+        <SecondaryButton onClick={onCancel} disabled={pending}>
           Cancel
         </SecondaryButton>
-        <DangerButton onClick={onConfirm} disabled={isPending}>
-          {isPending ? "Deleting…" : "Delete batch"}
+        <DangerButton onClick={onConfirm} disabled={pending}>
+          {pending ? "Deleting…" : "Delete batch"}
         </DangerButton>
       </DialogFooter>
     </>

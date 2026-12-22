@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The dialog renames via renameBatchAction (a "use server" module). Stub it so
@@ -141,7 +141,10 @@ describe("EditBatchDialog", () => {
     // Duplicate is a field-level problem: name marked invalid and focused.
     const nameInput = screen.getByLabelText("Name");
     expect(nameInput).toHaveAttribute("aria-invalid", "true");
-    expect(nameInput).toHaveFocus();
+    // Focus is returned from an effect once the field re-enables (it's disabled
+    // while the rename is in flight), so wait for it rather than asserting
+    // synchronously.
+    await waitFor(() => expect(nameInput).toHaveFocus());
     // Editing clears the invalid marker.
     fireEvent.change(nameInput, { target: { value: "Renamed again" } });
     expect(nameInput).not.toHaveAttribute("aria-invalid");
@@ -266,6 +269,35 @@ describe("EditBatchDialog", () => {
     const submit = await screen.findByRole("button", { name: /saving/i });
     expect(submit).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    // The name field disables for the duration (like "Download all" disables).
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+
+    resolve({ ok: true });
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+  });
+
+  it("pins the dialog open while renaming (backdrop click is ignored)", async () => {
+    // Hold the action unresolved so the in-flight UI persists through the click.
+    let resolve!: (value: { ok: boolean }) => void;
+    renameBatchAction.mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    const onClose = vi.fn();
+    const onDone = vi.fn();
+    render(
+      <EditBatchDialog batch={BATCH} open onClose={onClose} onDone={onDone} />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "X" } });
+    submitForm();
+
+    // In flight: a stray backdrop click must NOT tear the rename down.
+    await screen.findByRole("button", { name: /saving/i });
+    fireEvent.click(dialogEl());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialogEl().hasAttribute("open")).toBe(true);
 
     resolve({ ok: true });
     await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());

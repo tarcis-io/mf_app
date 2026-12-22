@@ -1,6 +1,24 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+/**
+ * Lets a dialog body pin the dialog open while an async action runs, without the
+ * parent having to thread a flag down through `dismissable`: the body signals
+ * busy (via {@link useDialogAction}) and the backdrop/Escape dismissal is
+ * suppressed until it clears. `null` outside a `Dialog`, so the hook no-ops
+ * there (e.g. `DownloadAllButton`, which isn't in a dialog).
+ */
+export const DialogBusyContext = createContext<
+  ((busy: boolean) => void) | null
+>(null);
 
 interface DialogProps {
   /** Whether the dialog is shown. Controlled by the parent. */
@@ -18,6 +36,11 @@ interface DialogProps {
    * Escape (default `true`). Set `false` to pin it open while a non-interruptible
    * operation runs (e.g. the batch upload in progress), so a stray click can't
    * tear down the flow; the body still closes it explicitly via its own actions.
+   *
+   * A body that runs a one-shot async action can pin it dynamically instead —
+   * without the parent threading a flag — by signalling busy through
+   * {@link useDialogAction}; while busy the dialog is non-dismissable regardless
+   * of this prop.
    */
   dismissable?: boolean;
   /** The dialog body (form, confirmation copy, …), below the header. */
@@ -46,6 +69,11 @@ export default function Dialog({
 }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // A body can pin the dialog open while an async action runs (see
+  // DialogBusyContext). Busy overrides the `dismissable` prop: either one being
+  // "don't dismiss" wins.
+  const [busy, setBusy] = useState(false);
+  const canDismiss = dismissable && !busy;
 
   // Drive the native element from `open`. `showModal()`/`close()` are guarded
   // against the element's current state so re-renders don't re-open/double-close.
@@ -66,15 +94,15 @@ export default function Dialog({
   }, [open]);
 
   // When the platform closes the dialog, notify the parent so its `open`
-  // follows. Guarded against firing when `open` is already false. When not
-  // dismissable, Escape must NOT close it: the platform fires `close` anyway, so
-  // re-open it instead of propagating to the parent.
+  // follows. Guarded against firing when `open` is already false. When it can't
+  // be dismissed (prop or busy), Escape must NOT close it: the platform fires
+  // `close` anyway, so re-open it instead of propagating to the parent.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const onNativeClose = () => {
       if (!open) return;
-      if (dismissable) {
+      if (canDismiss) {
         onClose();
       } else if (!dialog.open) {
         dialog.showModal();
@@ -82,13 +110,13 @@ export default function Dialog({
     };
     dialog.addEventListener("close", onNativeClose);
     return () => dialog.removeEventListener("close", onNativeClose);
-  }, [open, onClose, dismissable]);
+  }, [open, onClose, canDismiss]);
 
   // A click targeting the <dialog> itself is a backdrop click (the backdrop is a
   // pseudo-element under `showModal()`); a click on inner content is not. So
-  // this closes on the backdrop only — and only when dismissable.
+  // this closes on the backdrop only — and only when it can be dismissed.
   const onDialogClick = (event: React.MouseEvent<HTMLDialogElement>) => {
-    if (dismissable && event.target === dialogRef.current) onClose();
+    if (canDismiss && event.target === dialogRef.current) onClose();
   };
 
   return (
@@ -111,7 +139,9 @@ export default function Dialog({
             {title}
           </h2>
         </div>
-        {children}
+        <DialogBusyContext.Provider value={setBusy}>
+          {children}
+        </DialogBusyContext.Provider>
       </div>
     </dialog>
   );

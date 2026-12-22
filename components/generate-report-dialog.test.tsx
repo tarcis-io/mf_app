@@ -1,7 +1,18 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The dialog generates via generateReport (the module that will later build and
+// download the report). Stub it so the test drives the dialog's own behavior —
+// the in-flight UI and the config it hands off — without any real work. The
+// action's placeholder behavior is covered in generate-report-action.test.ts.
+const { generateReport } = vi.hoisted(() => ({ generateReport: vi.fn() }));
+vi.mock("@/components/generate-report-action", () => ({ generateReport }));
 
 import GenerateReportDialog from "./generate-report-dialog";
+
+function dialogEl(): HTMLDialogElement {
+  return document.querySelector("dialog") as HTMLDialogElement;
+}
 
 const ANNOTATION_COLUMNS = ["Compound", "SMILES", "Score"];
 const ABUNDANCE_COLUMNS = ["Sample A", "Sample B"];
@@ -36,8 +47,13 @@ function renderDialog(
 }
 
 const generateButton = () =>
-  screen.getByRole("button", { name: "Generate report" });
+  screen.getByRole("button", { name: /generate report/i });
 const checkbox = (name: string) => screen.getByRole("checkbox", { name });
+
+beforeEach(() => {
+  generateReport.mockReset();
+  generateReport.mockResolvedValue(undefined);
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -102,8 +118,7 @@ describe("GenerateReportDialog", () => {
     expect(generateButton()).toBeEnabled();
   });
 
-  it("logs the chosen configuration (only ticked columns, Filtered carried through) and closes", () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  it("hands generateReport the chosen configuration (only ticked columns, Filtered carried through) and closes", async () => {
     const { onClose } = renderDialog();
 
     fireEvent.click(checkbox("Annotations"));
@@ -113,16 +128,52 @@ describe("GenerateReportDialog", () => {
 
     fireEvent.click(generateButton());
 
-    expect(log).toHaveBeenCalledWith("Generate report", {
-      batchId: "batch-1",
-      sections: [
-        {
-          section: "annotations",
-          filtered: false,
-          columns: ["Compound", "Score"],
-        },
-      ],
+    await vi.waitFor(() =>
+      expect(generateReport).toHaveBeenCalledWith({
+        batchId: "batch-1",
+        sections: [
+          {
+            section: "annotations",
+            filtered: false,
+            columns: ["Compound", "Score"],
+          },
+        ],
+      }),
+    );
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("disables the inputs, shows a loading label, and pins the dialog while generating", async () => {
+    // Hold generateReport unresolved so the in-flight UI persists through the
+    // assertions (an immediately-resolving stub never shows the pending state).
+    let resolve!: () => void;
+    generateReport.mockReturnValue(
+      new Promise<void>((r) => {
+        resolve = r;
+      }),
+    );
+    const { onClose } = renderDialog();
+
+    fireEvent.click(checkbox("Annotations"));
+    fireEvent.click(checkbox("Compound"));
+    fireEvent.click(generateButton());
+
+    // In flight: the button is relabelled + disabled, and the checkboxes and
+    // Cancel disable — the same treatment "Download all" gives its own control.
+    const generating = await screen.findByRole("button", {
+      name: /generating/i,
     });
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(generating).toBeDisabled();
+    expect(checkbox("Annotations")).toBeDisabled();
+    expect(checkbox("Compound")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+
+    // Pinned: a stray backdrop click must NOT close it mid-generation.
+    fireEvent.click(dialogEl());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialogEl().hasAttribute("open")).toBe(true);
+
+    resolve();
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 });

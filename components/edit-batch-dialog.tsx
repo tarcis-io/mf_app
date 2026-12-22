@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { renameBatchAction } from "@/app/batches/actions";
 import Dialog from "@/components/dialog";
@@ -10,6 +10,7 @@ import {
   PrimaryButton,
   SecondaryButton,
 } from "@/components/dialog-parts";
+import { useDialogAction } from "@/components/use-dialog-action";
 import { MAX_BATCH_NAME_LENGTH } from "@/lib/mf-service";
 
 /** The batch being edited — only the id (to target the endpoint) and current name. */
@@ -70,7 +71,9 @@ function EditBatchForm({
   const formRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(batch.name);
-  const [isPending, startTransition] = useTransition();
+  // Pending pins the dialog open and disables the field + buttons while the
+  // rename is in flight (shared with the delete/report dialogs).
+  const { pending, run } = useDialogAction();
   const [error, setError] = useState<string | null>(null);
   // Set when the server rejects the name as already taken (409); cleared on edit.
   const [nameInvalid, setNameInvalid] = useState(false);
@@ -80,28 +83,33 @@ function EditBatchForm({
   const trimmed = name.trim();
   // Submittable when the name is non-empty and differs from the current one
   // (renaming to the same value is a no-op).
-  const canSubmit = trimmed !== "" && trimmed !== batch.name && !isPending;
+  const canSubmit = trimmed !== "" && trimmed !== batch.name && !pending;
+
+  // A duplicate name is field-level: once flagged, return focus to the field.
+  // Deferred to an effect (not done inline on the result) because the field is
+  // `disabled` while pending — `.focus()` no-ops on a disabled element, so we
+  // gate on `!pending` and depend on it too, focusing in whichever commit
+  // re-enables the field (whether pending clears with or after the flag is set).
+  useEffect(() => {
+    if (nameInvalid && !pending) nameRef.current?.focus();
+  }, [nameInvalid, pending]);
 
   const onSubmit = useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       if (!formRef.current || !canSubmit) return;
       const formData = new FormData(formRef.current);
-      startTransition(async () => {
+      run(async () => {
         const result = await renameBatchAction(batch.id, formData);
         if (result.ok) {
           onDone();
         } else {
           setError(result.error);
-          // A duplicate name is field-level: flag the name and focus it.
-          if (result.duplicate) {
-            setNameInvalid(true);
-            nameRef.current?.focus();
-          }
+          if (result.duplicate) setNameInvalid(true);
         }
       });
     },
-    [batch.id, canSubmit, onDone],
+    [batch.id, canSubmit, onDone, run],
   );
 
   return (
@@ -124,6 +132,9 @@ function EditBatchForm({
             required
             maxLength={MAX_BATCH_NAME_LENGTH}
             autoFocus
+            // Disabled while the rename is in flight, like the "Download all"
+            // button disables for the duration of its request.
+            disabled={pending}
             value={name}
             // Tie the banner to this field when shown (it also has role="alert",
             // announcing it on appearance).
@@ -134,7 +145,7 @@ function EditBatchForm({
               setNameInvalid(false);
               setName(event.target.value);
             }}
-            className={`h-10 w-full rounded-lg border bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-foreground/40 focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`h-10 w-full rounded-lg border bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-foreground/40 focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60 ${
               nameInvalid
                 ? "border-danger focus-visible:border-danger"
                 : "border-foreground/15 hover:border-foreground/25 focus-visible:border-foreground/25"
@@ -144,11 +155,11 @@ function EditBatchForm({
       </div>
 
       <DialogFooter>
-        <SecondaryButton onClick={onCancel} disabled={isPending}>
+        <SecondaryButton onClick={onCancel} disabled={pending}>
           Cancel
         </SecondaryButton>
         <PrimaryButton type="submit" disabled={!canSubmit}>
-          {isPending ? "Saving…" : "Edit batch"}
+          {pending ? "Saving…" : "Edit batch"}
         </PrimaryButton>
       </DialogFooter>
     </form>

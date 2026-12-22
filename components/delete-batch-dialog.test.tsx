@@ -87,6 +87,58 @@ describe("DeleteBatchDialog", () => {
     await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
   });
 
+  it("pins the dialog open while deleting (backdrop click is ignored)", async () => {
+    // Hold the action unresolved so the in-flight UI persists through the click.
+    let resolve!: (value: { ok: boolean }) => void;
+    deleteBatchAction.mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    const onClose = vi.fn();
+    const onDone = vi.fn();
+    render(
+      <DeleteBatchDialog batch={BATCH} open onClose={onClose} onDone={onDone} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /delete batch/i }));
+
+    // In flight: a stray backdrop click must NOT tear the delete down.
+    await screen.findByRole("button", { name: /deleting/i });
+    fireEvent.click(dialogEl());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialogEl().hasAttribute("open")).toBe(true);
+
+    resolve({ ok: true });
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+  });
+
+  it("deletes once even when the confirm button is clicked repeatedly", async () => {
+    // Hold the action unresolved so the first click is still in flight when the
+    // repeats land — the single-flight guard in useDialogAction must drop them.
+    let resolve!: (value: { ok: boolean }) => void;
+    deleteBatchAction.mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    const onDone = vi.fn();
+    render(
+      <DeleteBatchDialog batch={BATCH} open onClose={vi.fn()} onDone={onDone} />,
+    );
+
+    const confirm = screen.getByRole("button", { name: /delete batch/i });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+
+    // Three clicks, one delete.
+    expect(deleteBatchAction).toHaveBeenCalledTimes(1);
+
+    resolve({ ok: true });
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+  });
+
   it("shows an error banner and stays open on failure", async () => {
     deleteBatchAction.mockResolvedValue({
       ok: false,

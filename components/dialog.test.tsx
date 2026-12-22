@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
 
-import Dialog from "./dialog";
+import Dialog, { DialogBusyContext } from "./dialog";
 
 // Note: jsdom lacks <dialog>.showModal()/close(); the polyfill the Dialog needs
 // is installed globally in vitest.setup.ts.
@@ -41,6 +41,19 @@ function Harness({
       </div>
     </Dialog>
   );
+}
+
+/**
+ * A dialog body that signals busy through DialogBusyContext (the way
+ * useDialogAction does while an action is in flight), so the Dialog's
+ * body-driven pinning can be exercised without a real async action.
+ */
+function BusyBody({ busy }: { busy: boolean }) {
+  const setBusy = useContext(DialogBusyContext);
+  useEffect(() => {
+    setBusy?.(busy);
+  }, [setBusy, busy]);
+  return <button type="button">Inside</button>;
 }
 
 afterEach(() => {
@@ -129,6 +142,47 @@ describe("Dialog", () => {
       // rather than notify the parent, so the flow it guards can't be torn down.
       const onClose = vi.fn();
       render(<Harness dismissable={false} onCloseSpy={onClose} />);
+
+      dialogEl().close();
+
+      expect(onClose).not.toHaveBeenCalled();
+      expect(dialogEl().hasAttribute("open")).toBe(true);
+    });
+  });
+
+  describe("when a body signals busy", () => {
+    // The body (via DialogBusyContext) pins an otherwise-dismissable dialog
+    // while its action runs — the shared "can't be dismissed mid-flight"
+    // guarantee the edit/delete/report dialogs get from useDialogAction.
+    function BusyHarness({ onCloseSpy }: { onCloseSpy: () => void }) {
+      const [open, setOpen] = useState(true);
+      return (
+        <Dialog
+          open={open}
+          onClose={() => {
+            onCloseSpy();
+            setOpen(false);
+          }}
+          title="Busy dialog"
+        >
+          <BusyBody busy />
+        </Dialog>
+      );
+    }
+
+    it("ignores a backdrop click (stays open, onClose not called)", () => {
+      const onClose = vi.fn();
+      render(<BusyHarness onCloseSpy={onClose} />);
+
+      fireEvent.click(dialogEl());
+
+      expect(onClose).not.toHaveBeenCalled();
+      expect(dialogEl().hasAttribute("open")).toBe(true);
+    });
+
+    it("re-opens instead of closing when Escape fires the native close", () => {
+      const onClose = vi.fn();
+      render(<BusyHarness onCloseSpy={onClose} />);
 
       dialogEl().close();
 
