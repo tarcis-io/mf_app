@@ -9,12 +9,17 @@ import type { ReactNode } from "react";
 export default function TitledFieldset({
   title,
   children,
+  className = "",
 }: {
   title: ReactNode;
   children: ReactNode;
+  /** Extra classes for the fieldset (e.g. `min-w-0` when it's a grid item). */
+  className?: string;
 }) {
   return (
-    <fieldset className="flex flex-col gap-3 rounded-xl border border-foreground/[.12] p-4">
+    <fieldset
+      className={`flex flex-col gap-3 rounded-xl border border-foreground/[.12] p-4 ${className}`}
+    >
       <legend className="px-1 text-xs font-semibold tracking-tight text-foreground/70">
         {title}
       </legend>

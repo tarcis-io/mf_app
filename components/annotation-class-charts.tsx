@@ -16,7 +16,8 @@ import {
  * `belowTable`), so the charts always reflect what's on screen.
  *
  * The columns are hardcoded (these only ever appear on an annotations sheet), so
- * this renders nothing for any other sheet. One chart per row.
+ * this renders nothing for any other sheet. Three charts share a row on large
+ * screens; one per row below that.
  *
  * `@nivo/pie` draws the pie directly. The legend is plain HTML on purpose: the
  * NPClassifier class names are long, so this lets each truncate (full name on
@@ -104,14 +105,22 @@ export default function AnnotationClassCharts({
   if (columns.length === 0 || rows.length === 0) return null;
 
   return (
-    <div className="mt-6 flex flex-col gap-4">
+    <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
       {charts.map((chart) => (
-        <TitledFieldset key={chart.title} title={chart.title}>
+        // `min-w-0` lets the grid item shrink to its track so the legend labels
+        // truncate instead of overflowing into the neighbouring chart.
+        <TitledFieldset
+          key={chart.title}
+          title={chart.title}
+          className="min-w-0"
+        >
           {chart.slices.length === 0 ? (
             <p className="text-xs text-foreground/50">No values.</p>
           ) : (
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-              <div className="h-56 w-full shrink-0 sm:w-64">
+            <div className="flex flex-col gap-3">
+              {/* Centred, width-capped so the pie looks right whether the card
+                  is a narrow third (large screens) or full width (stacked). */}
+              <div className="mx-auto h-44 w-full max-w-[11rem]">
                 <ResponsivePie
                   data={toPieData(chart.slices)}
                   colors={{ datum: "data.color" }}
@@ -126,7 +135,7 @@ export default function AnnotationClassCharts({
                   theme={PIE_THEME}
                 />
               </div>
-              <ul className="flex min-w-0 flex-1 flex-col gap-1">
+              <ul className="flex flex-col gap-1">
                 {chart.slices.map((slice, index) => (
                   <li
                     key={slice.label}
