@@ -253,3 +253,10 @@ CSP allows `storage.googleapis.com`), then confirms. The app guards the combined
 size at `MAX_BATCH_UPLOAD_BYTES` (**1 GiB**) as a pre-upload sanity check. See
 [`DEPLOYMENT.md`](./DEPLOYMENT.md#creating-a-batch-direct-to-storage-uploads) for
 the full step-by-step and the required bucket CORS.
+
+`POST /batches` also accepts optional abundance settings alongside the required
+`name` — `statistic` (how replicates combine, default `mean`), `measure` (the
+per-sample metric, default `area`), and `fields` (the `metadata.csv` column(s)
+to group abundances by; omitted lets the engine choose). `createBatch` forwards
+whichever the caller sets and omits the rest, so mf_service's defaults apply
+otherwise.

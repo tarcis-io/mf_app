@@ -723,9 +723,52 @@ describe("createBatch", () => {
     expect(new Headers(init?.headers).get("Content-Type")).toBe(
       "application/json",
     );
-    // Files no longer post through this call — just the name.
+    // Files no longer post through this call — and with no abundance config, the
+    // body is still just the name (the optional options are omitted, not null).
     expect(JSON.parse(init?.body as string)).toEqual({ name: "Spring run" });
     expect(init?.cache).toBe("no-store");
+  });
+
+  it("includes statistic, measure and fields in the body when the caller sets them", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify(makeCreationResponse()), { status: 201 }),
+      );
+
+    await createBatch("user-123", "Spring run", {
+      statistic: "median",
+      measure: "height",
+      fields: ["ATTRIBUTE_Specie", "ATTRIBUTE_Genus"],
+    });
+
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(JSON.parse(init?.body as string)).toEqual({
+      name: "Spring run",
+      statistic: "median",
+      measure: "height",
+      fields: ["ATTRIBUTE_Specie", "ATTRIBUTE_Genus"],
+    });
+  });
+
+  it("omits unset abundance options so mf_service applies its defaults", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify(makeCreationResponse()), { status: 201 }),
+      );
+
+    // Only `fields` is set: `statistic`/`measure` must be ABSENT from the body
+    // (not `null`), so the service falls back to its mean/area defaults.
+    await createBatch("user-123", "Spring run", {
+      fields: ["ATTRIBUTE_Specie"],
+    });
+
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(JSON.parse(init?.body as string)).toEqual({
+      name: "Spring run",
+      fields: ["ATTRIBUTE_Specie"],
+    });
   });
 
   it("returns the created batch and one upload URL per required file", async () => {

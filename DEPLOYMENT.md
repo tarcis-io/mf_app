@@ -163,11 +163,11 @@ Notes:
 
 Creating a batch is a three-step flow, and **the file bytes never pass through mf_app** — the browser uploads them straight to Cloud Storage:
 
-1. `POST /batches` (JSON `name` only) returns the new batch plus one short-lived **signed upload URL** per required file.
+1. `POST /batches` (JSON `name`, plus optional abundance settings — `statistic`/`measure`/`fields`) returns the new batch plus one short-lived **signed upload URL** per required file.
 2. The browser `PUT`s each file directly to its signed URL.
 3. `POST /batches/{id}/complete` confirms the uploads and moves the batch to `created`.
 
-Because no file bytes transit a Server Action, there is **no `bodySizeLimit` to configure and no memory headroom to reserve** for uploads — only the small JSON name/complete calls hit mf_app, well under Next's 1 MB default. The default Cloud Run memory is fine for this; size the instance for your render workload, not for uploads. The app still guards the combined file size at `MAX_BATCH_UPLOAD_BYTES` (**1 GiB**, in `lib/mf-service.ts`) as a pre-upload sanity check in the dialog; changing it needs a rebuild + redeploy.
+Because no file bytes transit a Server Action, there is **no `bodySizeLimit` to configure and no memory headroom to reserve** for uploads — only the small JSON create/complete calls hit mf_app, well under Next's 1 MB default. The default Cloud Run memory is fine for this; size the instance for your render workload, not for uploads. The app still guards the combined file size at `MAX_BATCH_UPLOAD_BYTES` (**1 GiB**, in `lib/mf-service.ts`) as a pre-upload sanity check in the dialog; changing it needs a rebuild + redeploy.
 
 Two operational requirements for this flow:
 

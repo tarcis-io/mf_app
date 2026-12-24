@@ -656,21 +656,51 @@ function isBatchCreation(
 }
 
 /**
- * Step 1 of the three-step create flow: `POST /batches` with a JSON `{ name }`
- * body. Returns the new batch (status `creating`) and a signed upload URL per
- * required file (see {@link BatchCreation}); the caller uploads the bytes
- * browser→Cloud Storage, then calls {@link completeBatch}. Throws
- * {@link DuplicateBatchNameError} on `409` (name taken). (See the module's shared
- * call conventions.)
+ * Optional abundance configuration for {@link createBatch} — the `POST /batches`
+ * body beyond the required `name`. Every field is optional; omit one to let
+ * mf_service apply its default (so passing `{}` reproduces the old name-only
+ * call).
+ */
+export interface AbundanceConfig {
+  /** How replicates combine. mf_service default: `"mean"`. */
+  statistic?: string;
+  /** Which per-sample metric to use. mf_service default: `"area"`. */
+  measure?: string;
+  /**
+   * `metadata.csv` column(s) to group abundances by — one `abundances - <field>`
+   * tab per field. Omit to let the engine choose (`ATTRIBUTE_Sample_Type` if
+   * present, else every candidate column).
+   */
+  fields?: string[];
+}
+
+/**
+ * Step 1 of the three-step create flow: `POST /batches` with a JSON body of the
+ * required `name` plus any {@link AbundanceConfig} the caller sets (`statistic`,
+ * `measure`, `fields`). Unset options are omitted from the body so mf_service
+ * applies its own defaults (`mean` / `area` / engine-chosen grouping) — a
+ * `undefined` is dropped by `JSON.stringify`, so it never reaches the wire as a
+ * `null` that would override the default. Returns the new batch (status
+ * `creating`) and a signed upload URL per required file (see
+ * {@link BatchCreation}); the caller uploads the bytes browser→Cloud Storage,
+ * then calls {@link completeBatch}. Throws {@link DuplicateBatchNameError} on
+ * `409` (name taken). (See the module's shared call conventions.)
  */
 export async function createBatch(
   userId: string,
   name: string,
+  config: AbundanceConfig = {},
 ): Promise<BatchCreation> {
   const response = await mfFetch("/batches", {
     userId,
     method: "POST",
-    body: JSON.stringify({ name }),
+    // name is required; statistic/measure/fields ride along only when set.
+    body: JSON.stringify({
+      name,
+      statistic: config.statistic,
+      measure: config.measure,
+      fields: config.fields,
+    }),
     headers: { ...ACCEPT_JSON, "Content-Type": "application/json" },
   });
 
