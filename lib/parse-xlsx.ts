@@ -1,8 +1,8 @@
 /**
  * A tiny, dependency-free reader for the spreadsheet this app displays: the
- * batch's `massflowai.xlsx`, whose sheets ("Annotations", "Abundances") the detail
- * page renders as tables. With only this one workbook to read, a focused reader
- * beats pulling in a spreadsheet library.
+ * batch's `massflowai.xlsx`, whose sheets ("Annotations" plus one or more
+ * "abundances - <field>" tabs) the detail page renders as tables. With only this
+ * one workbook to read, a focused reader beats pulling in a spreadsheet library.
  *
  * An `.xlsx` is a ZIP of XML parts (OOXML / SpreadsheetML). This reads only what
  * a display table needs:
@@ -344,12 +344,20 @@ function parseSheetXml(sheetXml: string, shared: string[]): ParsedSheet {
  * resolved, so individual sheets can be pulled without re-reading the archive.
  */
 export interface Workbook {
+  /**
+   * The display names of every worksheet, in workbook (display) order. Empty
+   * when the workbook/rels parts can't be read. Lets a caller discover sheets by
+   * a naming convention — e.g. every `abundances - <field>` tab — before pulling
+   * each with {@link sheet}.
+   */
+  sheetNames(): string[];
   /** Parse the workbook's FIRST worksheet (display order). */
   firstSheet(): ParsedSheet;
   /**
    * Parse the worksheet with the given display name (case-insensitive), or
    * `null` if the workbook has no such sheet. Use this to pull a specific tab
-   * (e.g. "Abundances").
+   * (e.g. one of the `abundances - <field>` sheets, by a name from
+   * {@link sheetNames}).
    */
   sheet(name: string): ParsedSheet | null;
 }
@@ -375,6 +383,9 @@ export function parseWorkbook(bytes: Uint8Array): Workbook {
   };
 
   return {
+    sheetNames() {
+      return sheets.map((s) => s.name);
+    },
     firstSheet() {
       // Workbook order when known, else the conventional first-sheet path.
       return readPath(sheets[0]?.path ?? FALLBACK_SHEET_PATH);

@@ -40,13 +40,26 @@ import {
 export const instant = false;
 
 /**
- * The columns a results sheet offers for the report (its header), or null when
- * the sheet is absent or errored. Shared by both result sections.
+ * The columns the Annotations sheet offers for the report (its header), or null
+ * when the sheet is absent or errored.
  */
-function reportColumns(
-  result: AnnotationsResult | AbundancesResult | null,
+function annotationReportColumns(
+  result: AnnotationsResult | null,
 ): string[] | null {
   return result && !("error" in result) ? result.header : null;
+}
+
+/**
+ * The results workbook names each abundance sheet `abundances - <field>`, where
+ * `<field>` is the metadata column it groups by. These pick those sheets out of
+ * the workbook's sheet list and recover the `<field>` for the card's tab label.
+ */
+const ABUNDANCE_SHEET_PREFIX = "abundances - ";
+function isAbundanceSheetName(name: string): boolean {
+  return name.toLowerCase().startsWith(ABUNDANCE_SHEET_PREFIX);
+}
+function abundanceFieldName(name: string): string {
+  return name.slice(ABUNDANCE_SHEET_PREFIX.length).trim();
 }
 
 /**
@@ -80,7 +93,7 @@ export default async function BatchDetail({
   // each other, so fetch them concurrently instead of serially. Each still
   // degrades to its own card's error state on a genuine failure (a hiccup must
   // not 404 or throw the whole page; a still-uploading batch simply lists fewer
-  // files, and an older workbook may lack the Abundances sheet), while framework
+  // files, and a workbook may carry no abundance sheets), while framework
   // control-flow errors (a hanging promise under PPR, redirect/notFound) are
   // re-thrown via `unstable_rethrow` rather than swallowed. Handlers are attached
   // at creation (`.then`/`.catch`), so neither promise floats unhandled while the
@@ -98,15 +111,28 @@ export default async function BatchDetail({
       return { error: true };
     });
 
-  // Both the Annotations (first sheet) and Abundances tabs come from one unzip.
+  // The Annotations sheet (first sheet) and every `abundances - <field>` sheet
+  // come from one unzip.
   const resultsPromise: Promise<ResultsPair> =
     batch.status === "processed"
       ? fetchResultsWorkbook(userId, id)
           .then((bytes): ResultsPair => {
             const workbook = parseWorkbook(bytes);
+            // One tab per `abundances - <field>` sheet, in workbook order. The
+            // names come from the workbook itself, so each `sheet(name)` resolves.
+            const abundanceTabs = workbook
+              .sheetNames()
+              .filter(isAbundanceSheetName)
+              .map((name) => ({
+                field: abundanceFieldName(name),
+                sheet: workbook.sheet(name)!,
+              }));
             return {
               annotations: workbook.firstSheet(),
-              abundances: workbook.sheet("abundances"),
+              // No abundance sheets → null, so the card is omitted (as before,
+              // when there was simply no "Abundances" sheet to show).
+              abundances:
+                abundanceTabs.length > 0 ? { tabs: abundanceTabs } : null,
             };
           })
           .catch((error: unknown): ResultsPair => {
@@ -123,8 +149,16 @@ export default async function BatchDetail({
 
   // Columns the Generate-report dialog can offer, derived from the parsed sheets
   // (null when a sheet is absent/errored). Handed to the detail actions.
-  const annotationsColumns = reportColumns(annotationsResult);
-  const abundancesColumns = reportColumns(abundancesResult);
+  const annotationsColumns = annotationReportColumns(annotationsResult);
+  // The report dialog still offers a single Abundances section; feed it the
+  // first field's columns as representative (the per-field sheets share the same
+  // feature/sample columns). Null when abundances are absent or errored.
+  const abundancesColumns =
+    abundancesResult &&
+    !("error" in abundancesResult) &&
+    abundancesResult.tabs.length > 0
+      ? abundancesResult.tabs[0]!.sheet.header
+      : null;
 
   return (
     <LoggedInTemplate title={batch.name || "Batch"}>

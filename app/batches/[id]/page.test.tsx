@@ -35,23 +35,35 @@ vi.mock("@/lib/mf-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/mf-service")>();
   return { ...actual, getBatch, listBatchFiles, fetchResultsWorkbook };
 });
-// The page opens the results workbook once and reads two sheets (Annotations =
-// firstSheet, Abundances = sheet("abundances")). Stub the opener so this test
-// stays about the page's wiring (fetch bytes → open → hand each sheet to its
-// card); the real xlsx parsing is covered in `lib/parse-xlsx.test.ts`.
+// The page opens the results workbook once, reading the first sheet for
+// Annotations and every `abundances - <field>` sheet for the Abundances tabs.
+// Stub the opener so this test stays about the page's wiring (fetch bytes →
+// open → hand each sheet to its card); the real xlsx parsing is covered in
+// `lib/parse-xlsx.test.ts`.
 vi.mock("@/lib/parse-xlsx", () => ({ parseWorkbook }));
 
-/** A stub Workbook whose firstSheet()/sheet() return the given parsed sheets. */
+type StubSheet = { header: string[]; rows: string[][] };
+
+/**
+ * A stub Workbook. `first` is the Annotations (first) sheet; `sheets` maps extra
+ * worksheet display names → parsed sheets (e.g. the `abundances - <field>`
+ * tabs), surfaced via sheetNames()/sheet().
+ */
 function stubWorkbook(opts: {
-  first?: { header: string[]; rows: string[][] };
-  abundances?: { header: string[]; rows: string[][] } | null;
+  first?: StubSheet;
+  sheets?: Record<string, StubSheet>;
 }) {
+  const sheets = opts.sheets ?? {};
   return {
+    sheetNames: () => Object.keys(sheets),
     firstSheet: () =>
       opts.first ?? { header: ["compound", "score"], rows: [["Alanine", "0.98"]] },
-    // Default: no Abundances sheet unless a test provides one.
-    sheet: (name: string) =>
-      name.toLowerCase() === "abundances" ? (opts.abundances ?? null) : null,
+    sheet: (name: string) => {
+      const key = Object.keys(sheets).find(
+        (n) => n.toLowerCase() === name.toLowerCase(),
+      );
+      return key ? sheets[key]! : null;
+    },
   };
 }
 
@@ -137,13 +149,15 @@ vi.mock("@/components/abundances-card", () => ({
   }: {
     result:
       | { error: true }
-      | { header: string[]; rows: string[][] };
+      | { tabs: { field: string; sheet: StubSheet }[] };
   }) => (
     <div
       data-testid="abundances-card"
       data-state={"error" in result ? "error" : "ok"}
-      data-cols={"error" in result ? "" : result.header.length}
-      data-rows={"error" in result ? "" : result.rows.length}
+      data-tabs={"error" in result ? "" : result.tabs.length}
+      data-fields={
+        "error" in result ? "" : result.tabs.map((t) => t.field).join(",")
+      }
     />
   ),
 }));
@@ -345,13 +359,19 @@ describe("BatchDetail page", () => {
     expect(card).toHaveAttribute("data-rows", "2");
   });
 
-  it("renders the Abundances card (after Annotations) when the workbook has that sheet", async () => {
+  it("renders the Abundances card (after Annotations) with one tab per abundance sheet", async () => {
     getBatch.mockResolvedValue(makeBatch({ status: "processed" }));
     parseWorkbook.mockReturnValue(
       stubWorkbook({
-        abundances: {
-          header: ["sample", "intensity"],
-          rows: [["S1", "1200"]],
+        sheets: {
+          "abundances - Specie": {
+            header: ["sample", "intensity"],
+            rows: [["S1", "1200"]],
+          },
+          "abundances - Genus": {
+            header: ["sample", "intensity"],
+            rows: [["S1", "900"]],
+          },
         },
       }),
     );
@@ -360,15 +380,16 @@ describe("BatchDetail page", () => {
 
     const abundances = screen.getByTestId("abundances-card");
     expect(abundances).toHaveAttribute("data-state", "ok");
-    expect(abundances).toHaveAttribute("data-cols", "2");
-    expect(abundances).toHaveAttribute("data-rows", "1");
-    // Opened the workbook once — both sheets come from the single parse.
+    // One tab per `abundances - <field>` sheet, labelled by the field.
+    expect(abundances).toHaveAttribute("data-tabs", "2");
+    expect(abundances).toHaveAttribute("data-fields", "Specie,Genus");
+    // Opened the workbook once — every sheet comes from the single parse.
     expect(parseWorkbook).toHaveBeenCalledOnce();
   });
 
-  it("omits the Abundances card when the workbook has no such sheet", async () => {
+  it("omits the Abundances card when the workbook has no abundance sheets", async () => {
     getBatch.mockResolvedValue(makeBatch({ status: "processed" }));
-    // Default stub: sheet("abundances") → null.
+    // Default stub: no extra sheets, so sheetNames() lists none.
 
     await renderPage();
 
@@ -380,7 +401,9 @@ describe("BatchDetail page", () => {
   it("renders the cards in order: Batch → Annotations → Abundances → Files", async () => {
     getBatch.mockResolvedValue(makeBatch({ status: "processed" }));
     parseWorkbook.mockReturnValue(
-      stubWorkbook({ abundances: { header: ["s"], rows: [["1"]] } }),
+      stubWorkbook({
+        sheets: { "abundances - Specie": { header: ["s"], rows: [["1"]] } },
+      }),
     );
 
     await renderPage();

@@ -28,6 +28,12 @@ interface SheetTableCardProps {
   emptyText: string;
   /** Note under a header-only table when there are no data rows (e.g. "No abundance rows."). */
   noRowsText: string;
+  /**
+   * Optional controls rendered at the top of the card body, above the table and
+   * also above the empty/error text (so it stays put across states) — e.g. the
+   * Abundances card's per-field tab strip.
+   */
+  toolbar?: ReactNode;
 }
 
 /**
@@ -53,6 +59,7 @@ export default function SheetTableCard({
   errorText,
   emptyText,
   noRowsText,
+  toolbar,
 }: SheetTableCardProps) {
   const failed = "error" in result;
   const header = failed ? [] : result.header;
@@ -62,6 +69,7 @@ export default function SheetTableCard({
   if (failed || !hasTable) {
     return (
       <Card id={id} title={title} icon={icon}>
+        {toolbar}
         <p className="text-sm text-foreground/50">
           {failed ? errorText : emptyText}
         </p>
@@ -77,6 +85,7 @@ export default function SheetTableCard({
       header={header}
       rows={rows}
       noRowsText={noRowsText}
+      toolbar={toolbar}
     />
   );
 }

@@ -87,6 +87,27 @@ describe("SheetTableView", () => {
     expect(screen.getByRole("button", { name: "Filters" })).toBeEnabled();
   });
 
+  it("renders the optional toolbar above the table (e.g. the abundances tabs)", () => {
+    render(
+      <SheetTableView
+        id="sheet"
+        title="Abundances"
+        icon={<svg aria-hidden="true" />}
+        header={["sample", "intensity"]}
+        rows={[["S1", "1200"]]}
+        noRowsText="No rows."
+        toolbar={<div data-testid="toolbar">tabs</div>}
+      />,
+    );
+
+    const toolbar = screen.getByTestId("toolbar");
+    const table = screen.getByRole("table");
+    // Present, and before the table in document order.
+    expect(
+      toolbar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("still shows the card filter button when no card filter applies, but disabled", () => {
     renderView({ header: ["sample", "intensity"], rows: [["S1", "1200"]] });
 

@@ -417,6 +417,12 @@ describe("parseWorkbook", () => {
     });
   });
 
+  it("lists the worksheet display names in workbook order", () => {
+    const wb = parseWorkbook(twoSheetWorkbook());
+
+    expect(wb.sheetNames()).toEqual(["Annotations", "Abundances"]);
+  });
+
   it("matches a sheet name case-insensitively", () => {
     const wb = parseWorkbook(twoSheetWorkbook());
 
@@ -443,8 +449,9 @@ describe("parseWorkbook", () => {
     );
 
     expect(wb.firstSheet()).toEqual({ header: ["fallback"], rows: [] });
-    // With no sheet map, a named lookup can't resolve.
+    // With no sheet map, a named lookup can't resolve and the name list is empty.
     expect(wb.sheet("Abundances")).toBeNull();
+    expect(wb.sheetNames()).toEqual([]);
   });
 
   it("throws on non-ZIP bytes (one failure covers every sheet)", () => {

@@ -58,6 +58,12 @@ interface SheetTableViewProps {
   rows: string[][];
   /** Note shown when the sheet has columns but no data rows. */
   noRowsText: string;
+  /**
+   * Optional controls rendered at the top of the card body, above the table —
+   * e.g. the Abundances card's per-field tab strip. Omitted by the Annotations
+   * card, which has no toolbar.
+   */
+  toolbar?: ReactNode;
 }
 
 /**
@@ -79,6 +85,7 @@ export default function SheetTableView({
   header,
   rows,
   noRowsText,
+  toolbar,
 }: SheetTableViewProps) {
   // The groupings whose columns this sheet actually has.
   const available = useMemo(
@@ -141,6 +148,7 @@ export default function SheetTableView({
         />
       }
     >
+      {toolbar}
       <SheetTable
         key={dataVersion}
         header={header}
