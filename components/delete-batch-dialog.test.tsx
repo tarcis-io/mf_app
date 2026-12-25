@@ -81,6 +81,9 @@ describe("DeleteBatchDialog", () => {
 
     const confirm = await screen.findByRole("button", { name: /deleting/i });
     expect(confirm).toBeDisabled();
+    // Busy like the "Download all" button: aria-busy + a spinning indicator.
+    expect(confirm).toHaveAttribute("aria-busy", "true");
+    expect(confirm.querySelector("svg.animate-spin")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
 
     resolve({ ok: true });

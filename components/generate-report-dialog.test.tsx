@@ -164,6 +164,9 @@ describe("GenerateReportDialog", () => {
       name: /generating/i,
     });
     expect(generating).toBeDisabled();
+    // Busy like the "Download all" button: aria-busy + a spinning indicator.
+    expect(generating).toHaveAttribute("aria-busy", "true");
+    expect(generating.querySelector("svg.animate-spin")).not.toBeNull();
     expect(checkbox("Annotations")).toBeDisabled();
     expect(checkbox("Compound")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();

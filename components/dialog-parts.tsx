@@ -3,6 +3,7 @@
 import { type ReactNode } from "react";
 
 import { SECONDARY_SURFACE } from "@/components/button-styles";
+import Spinner from "@/components/spinner";
 
 /**
  * Presentational building blocks (footer, buttons, error banner) shared by the
@@ -49,17 +50,22 @@ export function SecondaryButton({
 /**
  * The primary (affirmative) action in the brand colour. Defaults to
  * `type="submit"` (the new/edit dialogs use it as the form submit); pass
- * `type="button"` to trigger an action imperatively.
+ * `type="button"` to trigger an action imperatively. While `busy` it shows a
+ * leading {@link Spinner} and sets `aria-busy` — the same in-flight treatment as
+ * the "Download all" button (the caller still swaps the label, e.g. "Saving…",
+ * and typically keeps it `disabled` for the duration).
  */
 export function PrimaryButton({
   type = "submit",
   onClick,
   disabled = false,
+  busy = false,
   children,
 }: {
   type?: "submit" | "button";
   onClick?: () => void;
   disabled?: boolean;
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -67,8 +73,10 @@ export function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-background outline-none transition-colors hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+      aria-busy={busy}
+      className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-background outline-none transition-colors hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
     >
+      {busy ? <Spinner /> : null}
       {children}
     </button>
   );
@@ -76,15 +84,20 @@ export function PrimaryButton({
 
 /**
  * The destructive action (e.g. confirm delete) in the danger colour. Triggered
- * imperatively, so `type="button"` with an `onClick`.
+ * imperatively, so `type="button"` with an `onClick`. While `busy` it shows a
+ * leading {@link Spinner} and sets `aria-busy` — the same in-flight treatment as
+ * the "Download all" button (the caller still swaps the label, e.g. "Deleting…",
+ * and typically keeps it `disabled` for the duration).
  */
 export function DangerButton({
   onClick,
   disabled = false,
+  busy = false,
   children,
 }: {
   onClick: () => void;
   disabled?: boolean;
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -92,8 +105,10 @@ export function DangerButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-danger-strong px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-danger-text focus-visible:ring-2 focus-visible:ring-danger-strong disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+      aria-busy={busy}
+      className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-danger-strong px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-danger-text focus-visible:ring-2 focus-visible:ring-danger-strong disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
     >
+      {busy ? <Spinner /> : null}
       {children}
     </button>
   );

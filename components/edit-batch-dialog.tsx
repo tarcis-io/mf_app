@@ -158,7 +158,7 @@ function EditBatchForm({
         <SecondaryButton onClick={onCancel} disabled={pending}>
           Cancel
         </SecondaryButton>
-        <PrimaryButton type="submit" disabled={!canSubmit}>
+        <PrimaryButton type="submit" disabled={!canSubmit} busy={pending}>
           {pending ? "Saving…" : "Edit batch"}
         </PrimaryButton>
       </DialogFooter>

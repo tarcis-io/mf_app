@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { SECONDARY_SURFACE } from "@/components/button-styles";
 import DownloadIcon from "@/components/download-icon";
+import Spinner from "@/components/spinner";
 
 /**
  * "Download all" button for the batch Files card.
@@ -92,21 +93,4 @@ function saveBlob(blob: Blob, filename: string): void {
   anchor.remove();
   // Revoke after the click has been handled so the download isn't cut short.
   setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-/** A spinning arc shown while the archive request is in flight. */
-function Spinner() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      className="h-4 w-4 animate-spin motion-reduce:animate-none"
-    >
-      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-    </svg>
-  );
 }

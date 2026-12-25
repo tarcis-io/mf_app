@@ -69,6 +69,19 @@ describe("dialog-parts", () => {
       );
       expect(screen.getByRole("button", { name: "Go" })).toBeDisabled();
     });
+
+    it("shows a spinner and sets aria-busy while busy (like 'Download all')", () => {
+      const { rerender } = render(<PrimaryButton>Edit batch</PrimaryButton>);
+      const idle = screen.getByRole("button", { name: "Edit batch" });
+      expect(idle).toHaveAttribute("aria-busy", "false");
+      expect(idle.querySelector("svg")).toBeNull();
+
+      rerender(<PrimaryButton busy>Saving…</PrimaryButton>);
+      const busy = screen.getByRole("button", { name: "Saving…" });
+      expect(busy).toHaveAttribute("aria-busy", "true");
+      // The spinner is decorative, so the accessible name stays the label.
+      expect(busy.querySelector("svg.animate-spin")).not.toBeNull();
+    });
   });
 
   describe("DangerButton", () => {
@@ -89,6 +102,24 @@ describe("dialog-parts", () => {
         </DangerButton>,
       );
       expect(screen.getByRole("button", { name: "Delete batch" })).toBeDisabled();
+    });
+
+    it("shows a spinner and sets aria-busy while busy (like 'Download all')", () => {
+      const { rerender } = render(
+        <DangerButton onClick={vi.fn()}>Delete batch</DangerButton>,
+      );
+      const idle = screen.getByRole("button", { name: "Delete batch" });
+      expect(idle).toHaveAttribute("aria-busy", "false");
+      expect(idle.querySelector("svg")).toBeNull();
+
+      rerender(
+        <DangerButton onClick={vi.fn()} busy>
+          Deleting…
+        </DangerButton>,
+      );
+      const busy = screen.getByRole("button", { name: "Deleting…" });
+      expect(busy).toHaveAttribute("aria-busy", "true");
+      expect(busy.querySelector("svg.animate-spin")).not.toBeNull();
     });
   });
 

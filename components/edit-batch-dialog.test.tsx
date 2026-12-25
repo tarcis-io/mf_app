@@ -268,6 +268,9 @@ describe("EditBatchDialog", () => {
 
     const submit = await screen.findByRole("button", { name: /saving/i });
     expect(submit).toBeDisabled();
+    // Busy like the "Download all" button: aria-busy + a spinning indicator.
+    expect(submit).toHaveAttribute("aria-busy", "true");
+    expect(submit.querySelector("svg.animate-spin")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     // The name field disables for the duration (like "Download all" disables).
     expect(screen.getByLabelText("Name")).toBeDisabled();

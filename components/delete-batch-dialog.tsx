@@ -99,7 +99,7 @@ function DeleteBatchBody({
         <SecondaryButton onClick={onCancel} disabled={pending}>
           Cancel
         </SecondaryButton>
-        <DangerButton onClick={onConfirm} disabled={pending}>
+        <DangerButton onClick={onConfirm} disabled={pending} busy={pending}>
           {pending ? "Deleting…" : "Delete batch"}
         </DangerButton>
       </DialogFooter>

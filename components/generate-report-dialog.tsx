@@ -25,10 +25,10 @@ import { useDialogAction } from "@/components/use-dialog-action";
  *
  * Report generation isn't wired to the backend yet — {@link generateReport}
  * just logs the chosen configuration — but the dialog already runs it through
- * `useDialogAction`, so while it's in flight the button shows a loading label,
- * the checkboxes disable, and the dialog is pinned open (no backdrop/Escape
- * dismiss), exactly like the edit / delete dialogs and the "Download all"
- * button. The real export slots in behind that same boundary.
+ * `useDialogAction`, so while it's in flight the button shows a spinner and
+ * loading label, the checkboxes disable, and the dialog is pinned open (no
+ * backdrop/Escape dismiss), exactly like the edit / delete dialogs and the
+ * "Download all" button. The real export slots in behind that same boundary.
  */
 
 /** One report section and the columns it can include (the sheet's header). */
@@ -207,6 +207,7 @@ function ReportForm({
           type="button"
           onClick={handleGenerate}
           disabled={!canGenerate || pending}
+          busy={pending}
         >
           {pending ? "Generating…" : "Generate report"}
         </PrimaryButton>
