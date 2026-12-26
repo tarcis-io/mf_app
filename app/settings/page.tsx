@@ -1,6 +1,6 @@
-import Card from "@/components/card";
-import LoggedInTemplate from "@/components/templates/logged-in-template";
-import ThemeRadio from "@/components/theme-radio";
+import Card from "@/components/ui/card";
+import LoggedInTemplate from "@/components/shell/logged-in-template";
+import ThemeRadio from "@/components/settings/theme-radio";
 
 export default function Settings() {
   return (

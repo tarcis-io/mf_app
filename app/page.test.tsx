@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // not merely that some heading and text render.
 const { templateSpy } = vi.hoisted(() => ({ templateSpy: vi.fn() }));
 
-vi.mock("@/components/templates/logged-in-template", () => ({
+vi.mock("@/components/shell/logged-in-template", () => ({
   default: (props: {
     title: ReactNode;
     showUserLabel?: boolean;
@@ -42,7 +42,7 @@ vi.mock("@/auth", () => ({ auth: authMock }));
 // BatchesCard is an async Server Component that reads the session and calls
 // mf_service; importing it would pull in the full Auth.js runtime. Stub it so
 // this test stays focused on Home's own wiring. BatchesCard has its own tests.
-vi.mock("@/components/batches-card", () => ({
+vi.mock("@/components/batches/summary-card", () => ({
   default: () => <div data-testid="batches-card" />,
 }));
 

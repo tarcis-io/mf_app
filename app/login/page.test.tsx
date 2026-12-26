@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The animated canvas background is decorative and relies on browser canvas
 // APIs that jsdom does not implement. Stub it so these tests stay focused on
 // the login UI itself.
-vi.mock("@/components/neural-network-background", () => ({
+vi.mock("@/components/login/neural-network-background", () => ({
   default: () => <div data-testid="neural-network-background" />,
 }));
 

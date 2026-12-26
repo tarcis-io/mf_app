@@ -3,21 +3,21 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import { auth } from "@/auth";
 import AbundancesCard, {
   type AbundancesResult,
-} from "@/components/abundances-card";
+} from "@/components/analysis/abundances-card";
 import AnnotationsCard, {
   type AnnotationsResult,
-} from "@/components/annotations-card";
-import BatchDetailActions from "@/components/batch-detail-actions";
+} from "@/components/analysis/annotations-card";
+import BatchDetailActions from "@/components/batches/detail-actions";
 import BatchFilesCard, {
   type BatchFilesResult,
-} from "@/components/batch-files-card";
-import { StatusBadge } from "@/components/batch-status";
-import BatchesIcon from "@/components/batches-icon";
-import Card from "@/components/card";
-import InfoRow from "@/components/info-row";
-import LoggedInTemplate from "@/components/templates/logged-in-template";
-import { formatBatchDate } from "@/lib/format-batch-date";
-import { parseWorkbook } from "@/lib/parse-xlsx";
+} from "@/components/batches/files-card";
+import { StatusBadge } from "@/components/batches/status-badge";
+import BatchesIcon from "@/components/ui/icons/batches";
+import Card from "@/components/ui/card";
+import InfoRow from "@/components/ui/info-row";
+import LoggedInTemplate from "@/components/shell/logged-in-template";
+import { formatBatchDate } from "@/lib/format/batch-date";
+import { parseWorkbook } from "@/lib/analysis/parse-xlsx";
 import {
   BatchNotFoundError,
   fetchResultsWorkbook,

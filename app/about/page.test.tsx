@@ -12,7 +12,7 @@ import { APP_VERSION } from "@/lib/app-info";
 // page actually delegates to LoggedInTemplate, not just that a heading renders.
 const { templateSpy } = vi.hoisted(() => ({ templateSpy: vi.fn() }));
 
-vi.mock("@/components/templates/logged-in-template", () => ({
+vi.mock("@/components/shell/logged-in-template", () => ({
   default: (props: { title: string; children: ReactNode }) => {
     templateSpy(props);
     return (

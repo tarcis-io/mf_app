@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 // delegates to LoggedInTemplate, not just that a heading renders.
 const { templateSpy } = vi.hoisted(() => ({ templateSpy: vi.fn() }));
 
-vi.mock("@/components/templates/logged-in-template", () => ({
+vi.mock("@/components/shell/logged-in-template", () => ({
   default: (props: { title: string; children: ReactNode }) => {
     templateSpy(props);
     return (
@@ -27,7 +27,7 @@ vi.mock("@/components/templates/logged-in-template", () => ({
 // mf_service; importing it would pull in the full Auth.js runtime. Stub it so
 // this test stays focused on the page's own wiring. BatchesListCard has its own
 // tests.
-vi.mock("@/components/batches-list-card", () => ({
+vi.mock("@/components/batches/list-card", () => ({
   default: () => <div data-testid="batches-list-card" />,
 }));
 

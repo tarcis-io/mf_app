@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
-import BatchesListCard from "@/components/batches-list-card";
-import LoggedInTemplate from "@/components/templates/logged-in-template";
+import BatchesListCard from "@/components/batches/list-card";
+import LoggedInTemplate from "@/components/shell/logged-in-template";
 
 export default function Batches() {
   return (

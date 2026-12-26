@@ -1,6 +1,6 @@
 "use client";
 
-import ErrorPage from "@/components/error-page";
+import ErrorPage from "@/components/ui/error-page";
 
 /**
  * Generic error boundary for the route tree. Must be a Client Component (Next's

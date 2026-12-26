@@ -2,10 +2,10 @@ import Image from "next/image";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
-import { LINK_SURFACE } from "@/components/button-styles";
-import Card from "@/components/card";
-import InfoRow from "@/components/info-row";
-import LoggedInTemplate from "@/components/templates/logged-in-template";
+import { LINK_SURFACE } from "@/components/ui/button-styles";
+import Card from "@/components/ui/card";
+import InfoRow from "@/components/ui/info-row";
+import LoggedInTemplate from "@/components/shell/logged-in-template";
 import {
   APP_NAME,
   APP_URL,

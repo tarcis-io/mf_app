@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 // page actually delegates to LoggedInTemplate, not just that a heading renders.
 const { templateSpy } = vi.hoisted(() => ({ templateSpy: vi.fn() }));
 
-vi.mock("@/components/templates/logged-in-template", () => ({
+vi.mock("@/components/shell/logged-in-template", () => ({
   default: (props: { title: string; children: ReactNode }) => {
     templateSpy(props);
     return (
@@ -25,7 +25,7 @@ vi.mock("@/components/templates/logged-in-template", () => ({
 // ThemeRadio is a client component backed by localStorage; stub it so this test
 // focuses on the page's own structure (the Theme card). Its behavior is covered
 // in `components/theme-radio.test.tsx`.
-vi.mock("@/components/theme-radio", () => ({
+vi.mock("@/components/settings/theme-radio", () => ({
   default: () => <div data-testid="theme-radio" />,
 }));
 

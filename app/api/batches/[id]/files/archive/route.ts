@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { fetchBatchArchive } from "@/lib/mf-service";
-import { handleDownload } from "@/lib/download-proxy";
+import { handleDownload } from "@/lib/batches/download-proxy";
 
 /**
  * Download proxy for a batch's files as a single zip (the "Download all" action).

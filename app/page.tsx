@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 
 import { auth } from "@/auth";
-import BatchesCard from "@/components/batches-card";
-import LoggedInTemplate from "@/components/templates/logged-in-template";
+import BatchesCard from "@/components/batches/summary-card";
+import LoggedInTemplate from "@/components/shell/logged-in-template";
 
 export default function Home() {
   return (

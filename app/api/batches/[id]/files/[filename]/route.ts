@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { fetchBatchFile } from "@/lib/mf-service";
-import { handleDownload } from "@/lib/download-proxy";
+import { handleDownload } from "@/lib/batches/download-proxy";
 
 /**
  * Download proxy for a single stored batch file.

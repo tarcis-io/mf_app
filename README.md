@@ -129,7 +129,7 @@ code in **`lib/content-security-policy.ts`**.
 carries a Google-signed OIDC ID token (separate from the per-user `X-User-Id`)
 so `mf_service` can run privately; it's skipped outside production, so local dev
 needs no Google credentials. Full flow and the `roles/run.invoker` grant:
-`lib/mf-service.ts` and
+`lib/mf-service/auth-token.ts` and
 [`DEPLOYMENT.md`](./DEPLOYMENT.md#service-to-service-authentication).
 
 ## Pages
@@ -199,21 +199,21 @@ the three server-side entry modules — `auth.ts` (Auth.js config and the
 required env vars), and `proxy.ts` (route protection; the CSP lives in
 `lib/content-security-policy.ts`). Everything else is organized by directory:
 
-| Directory     | Contents                                                                                                                                                                                                                                                                                                                                                             |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`        | App Router routes (see [Pages](#pages)), plus the root `layout.tsx`, `globals.css`, the `error`/`not-found` boundaries, and the server actions colocated with them.                                                                                                                                                                                                  |
-| `components/` | React components — shared primitives (`card`, `dialog`, `dialog-parts`, `info-row`, `use-dialog-action` — the in-flight hook that pins a dialog open and disables its controls while an action runs), the batch features (cards, list, the new/edit/delete and generate-report dialogs), and `templates/` (the logged-in shell: `logged-in-template` → `app-shell`). |
-| `lib/`        | Framework-agnostic logic — `mf-service` (the server-side backend client), `user-batches`, `content-security-policy`, `app-info`, `theme`, `format-batch-date`, `format-bytes`, `download-proxy`.                                                                                                                                                                     |
-| `scripts/`    | `generate-env.mjs` (`pnpm setup`).                                                                                                                                                                                                                                                                                                                                   |
-| `test/`       | Shared test helpers (`factories`, `mocks`, `colors`, `matchmedia`).                                                                                                                                                                                                                                                                                                  |
-| `types/`      | `next-auth.d.ts` (Auth.js type augmentation for `session.user.id`).                                                                                                                                                                                                                                                                                                  |
+| Directory     | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`        | App Router routes (see [Pages](#pages)), plus the root `layout.tsx`, `globals.css`, the `error`/`not-found` boundaries, and the server actions colocated with them.                                                                                                                                                                                                                                                                                                                                                     |
+| `components/` | React components, grouped by area — `ui/` shared primitives (`card`, `dialog`, `dialog-parts`, `button-styles`, `info-row`, `spinner`, `use-dialog-action`, `icons/`); `batches/` (summary/list cards, the list, status badge + filter, files card, detail actions, the new/edit/delete dialogs, download-all); `analysis/` (the sheet-table primitives, annotations/abundances cards, class charts, report dialog); `shell/` (the logged-in shell: `logged-in-template` → `app-shell`); plus `login/` and `settings/`. |
+| `lib/`        | Framework-agnostic logic, grouped by area — `mf-service/` (the server-side backend client: `client`, `auth-token`, `types`, `errors`, and the `batches`/`files`/`version` endpoint groups, re-exported from its `index`); `batches/` (`user-batches`, `download-proxy`, `upload-to-signed-url`); `analysis/` (`parse-xlsx`, `group-features`, `column-distribution`); `format/` (`bytes`, `batch-date`); plus root `content-security-policy`, `app-info`, `theme`.                                                      |
+| `scripts/`    | `generate-env.mjs` (`pnpm setup`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `test/`       | Shared test helpers (`factories`, `mocks`, `colors`, `matchmedia`).                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `types/`      | `next-auth.d.ts` (Auth.js type augmentation for `session.user.id`).                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Tests live beside the code they cover as `*.test.ts(x)`.
 
 This uses the Next.js **App Router** (`app/`). Routes map to folders:
 `app/page.tsx` is `/`, `app/login/page.tsx` is `/login`. New logged-in pages
 should wrap their content in `LoggedInTemplate` from
-`components/templates/logged-in-template.tsx` to stay visually consistent with
+`components/shell/logged-in-template.tsx` to stay visually consistent with
 the rest of the logged-in area — and are protected automatically by `proxy.ts`,
 with no per-page code. `LoggedInTemplate` is a Server Component that reads the
 session and composes `AppShell`, the client component holding the shared chrome
@@ -228,7 +228,7 @@ session and composes `AppShell`, the client component holding the shared chrome
 
 User authentication is handled in `mf_app` itself (see
 [Authentication](#authentication)). `mf_app` reaches `mf_service` server-side
-through a small client in `lib/mf-service.ts`, pointed at the base URL in the
+through a small client in `lib/mf-service`, pointed at the base URL in the
 `MF_SERVICE_URL` environment variable. Each call identifies the end user with an
 `X-User-Id` request header carrying the Google account id (the OAuth `sub`,
 surfaced as `session.user.id`; see `auth.ts`), which `mf_service` uses to scope

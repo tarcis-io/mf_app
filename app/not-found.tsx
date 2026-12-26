@@ -1,4 +1,4 @@
-import ErrorPage from "@/components/error-page";
+import ErrorPage from "@/components/ui/error-page";
 
 /**
  * Root 404 page, for unmatched routes and any `notFound()` call. A Server

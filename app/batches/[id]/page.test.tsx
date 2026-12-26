@@ -9,7 +9,7 @@ import { makeBatch } from "@/test/factories";
 // drawer hooks, etc.). Stub it with a minimal shell that surfaces the title as
 // an <h1> and renders children, so this test covers the page's own data/title/
 // card wiring without the full shell. LoggedInTemplate has its own tests.
-vi.mock("@/components/templates/logged-in-template", () => ({
+vi.mock("@/components/shell/logged-in-template", () => ({
   default: (props: { title: ReactNode; children: ReactNode }) => (
     <div data-testid="logged-in-template">
       <h1>{props.title}</h1>
@@ -40,7 +40,7 @@ vi.mock("@/lib/mf-service", async (importOriginal) => {
 // Stub the opener so this test stays about the page's wiring (fetch bytes →
 // open → hand each sheet to its card); the real xlsx parsing is covered in
 // `lib/parse-xlsx.test.ts`.
-vi.mock("@/lib/parse-xlsx", () => ({ parseWorkbook }));
+vi.mock("@/lib/analysis/parse-xlsx", () => ({ parseWorkbook }));
 
 type StubSheet = { header: string[]; rows: string[][] };
 
@@ -93,7 +93,7 @@ vi.mock("next/navigation", () => ({
 // The Edit/Delete actions are a Client Component with its own behavior; stub it
 // to a marker so this test stays about the page's data rendering. Its real
 // behavior (dialogs, redirect-on-delete) is exercised via batch-detail-actions.test.
-vi.mock("@/components/batch-detail-actions", () => ({
+vi.mock("@/components/batches/detail-actions", () => ({
   default: ({ batch }: { batch: { id: string; name: string } }) => (
     <div data-testid="detail-actions" data-batch-id={batch.id}>
       actions for {batch.name}
@@ -104,7 +104,7 @@ vi.mock("@/components/batch-detail-actions", () => ({
 // The Files card has its own tests; stub it to a marker that surfaces the batch
 // id and whether it received an error result, so this test just verifies the
 // page fetches files and wires the card.
-vi.mock("@/components/batch-files-card", () => ({
+vi.mock("@/components/batches/files-card", () => ({
   default: ({
     batchId,
     result,
@@ -124,7 +124,7 @@ vi.mock("@/components/batch-files-card", () => ({
 // result it received (error vs. the parsed header/row counts) so this test only
 // verifies the page's wiring: fetch+parse for a processed batch, nothing
 // otherwise.
-vi.mock("@/components/annotations-card", () => ({
+vi.mock("@/components/analysis/annotations-card", () => ({
   default: ({
     result,
   }: {
@@ -143,7 +143,7 @@ vi.mock("@/components/annotations-card", () => ({
 
 // The Abundances card is stubbed the same way — it has its own tests; here we
 // only verify the page renders it (and with which result) for the right cases.
-vi.mock("@/components/abundances-card", () => ({
+vi.mock("@/components/analysis/abundances-card", () => ({
   default: ({
     result,
   }: {

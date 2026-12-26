@@ -121,7 +121,7 @@ Then add `$URL/api/auth/callback/google` to the OAuth client's Authorized redire
 In production, `mf_app` attaches a Google-signed **OIDC ID token** to every
 request it makes to `mf_service` (audience = `MF_SERVICE_URL`; see
 [Service-to-service authentication](#service-to-service-authentication) and
-`lib/mf-service.ts`). This lets `mf_service` be deployed **privately** — without
+`lib/mf-service/auth-token.ts`). This lets `mf_service` be deployed **privately** — without
 `--allow-unauthenticated` — and accept calls only from mf-app's service account.
 
 Grant mf-app's runtime service account the **Cloud Run Invoker** role on the
@@ -167,7 +167,7 @@ Creating a batch is a three-step flow, and **the file bytes never pass through m
 2. The browser `PUT`s each file directly to its signed URL.
 3. `POST /batches/{id}/complete` confirms the uploads and moves the batch to `created`.
 
-Because no file bytes transit a Server Action, there is **no `bodySizeLimit` to configure and no memory headroom to reserve** for uploads — only the small JSON create/complete calls hit mf_app, well under Next's 1 MB default. The default Cloud Run memory is fine for this; size the instance for your render workload, not for uploads. The app still guards the combined file size at `MAX_BATCH_UPLOAD_BYTES` (**1 GiB**, in `lib/mf-service.ts`) as a pre-upload sanity check in the dialog; changing it needs a rebuild + redeploy.
+Because no file bytes transit a Server Action, there is **no `bodySizeLimit` to configure and no memory headroom to reserve** for uploads — only the small JSON create/complete calls hit mf_app, well under Next's 1 MB default. The default Cloud Run memory is fine for this; size the instance for your render workload, not for uploads. The app still guards the combined file size at `MAX_BATCH_UPLOAD_BYTES` (**1 GiB**, in `lib/mf-service/types.ts`) as a pre-upload sanity check in the dialog; changing it needs a rebuild + redeploy.
 
 Two operational requirements for this flow:
 
@@ -230,7 +230,7 @@ set to `MF_SERVICE_URL` (`format=full` also requests the service-account
 email/project claims). mf-app caches the token until shortly before it expires,
 and attaches it as `Authorization: Bearer <token>`; Cloud Run's front end
 validates it before the request ever reaches `mf_service`. (See
-`lib/mf-service.ts`.)
+`lib/mf-service/auth-token.ts`.)
 
 This is distinct from the per-user `X-User-Id` header mf-app also sends: the ID
 token authenticates **the mf-app service** to Cloud Run, while `X-User-Id`

@@ -1,8 +1,8 @@
 import Image from "next/image";
 
 import { signInAction, signInDevAction } from "@/app/actions";
-import { LINK_SURFACE } from "@/components/button-styles";
-import NeuralNetworkBackground from "@/components/neural-network-background";
+import { LINK_SURFACE } from "@/components/ui/button-styles";
+import NeuralNetworkBackground from "@/components/login/neural-network-background";
 import { isDevLoginEnabled } from "@/env";
 import { APP_NAME, DEVELOPER_EMAIL } from "@/lib/app-info";
 
